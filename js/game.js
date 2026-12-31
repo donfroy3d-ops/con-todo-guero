@@ -1,0 +1,143 @@
+// Lógica pura: sin three.js ni red. El iPad es la autoridad.
+import { RULES, WORLD, TEAMS, STATIONS, tableFor, ING, MEATS, EXTRAS, DRINKS } from './config.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+export function createGame() {
+  const g = { phase: 'lobby', time: 0, count: 0, players: new Map(), teams: [], tables: [], templates: [] };
+
+  g.addPlayer = (id, name, team) => {
+    let p = g.players.get(id);
+    if (p) { p.connected = true; return p; }
+    if (g.players.size >= RULES.maxPlayers) return null;
+    const n = g.players.size;
+    p = { id, name: String(name || 'Güero').slice(0, 12), team: clamp(team | 0, 0, TEAMS.length - 1), x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
+      ix: 0, iz: 0, rot: 0, hand: [], connected: true, msg: '', msgT: 0, seen: 0 };
+    g.players.set(id, p);
+    if (g.phase !== 'lobby') ensureTeam(p.team);
+    return p;
+  };
+
+  // Todos los equipos reciben la misma "forma" de pedido (mismo esfuerzo), con distintos ingredientes.
+  function template(k) {
+    while (g.templates.length <= k) {
+      const n = g.templates.length;
+      g.templates.push({ tacos: [n < 1 ? 1 : 1 + (n % 2), n % 3 === 2 ? 2 : 1], drink: n % 2 === 1 });
+    }
+    return g.templates[k];
+  }
+  function newOrder(team) {
+    const t = g.teams[team], tp = template(t.k++);
+    const meats = shuffle([...MEATS]);
+    const items = tp.tacos.map((extras, i) => ({ parts: ['tortilla', meats[i], ...shuffle([...EXTRAS]).slice(0, extras)], done: false }));
+    if (tp.drink) items.push({ parts: [DRINKS[(Math.random() * 2) | 0]], done: false });
+    t.order = { n: t.k, items };
+  }
+  function ensureTeam(i) {
+    if (g.teams[i]) return;
+    g.teams[i] = { score: 0, served: 0, k: 0, order: null };
+    newOrder(i); layoutTables();
+  }
+  function layoutTables() {
+    const ids = Object.keys(g.teams).map(Number);
+    g.tables = ids.map((team, pos) => ({ ...tableFor(pos, ids.length), team, id: 'mesa' + team, label: 'Mesa ' + TEAMS[team].name }));
+  }
+
+  g.start = minutes => {
+    g.teams = []; g.templates = [];
+    for (const p of g.players.values()) { p.hand = []; ensureTeam(p.team); }
+    g.time = (minutes || RULES.minutes) * 60; g.count = 3; g.phase = 'countdown';
+  };
+  g.toLobby = () => { g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; };
+
+  const solids = () => [...STATIONS, ...g.tables];
+
+  g.target = p => {
+    let best = null, bd = RULES.reach;
+    for (const s of solids()) {
+      const d = Math.hypot(p.x - clamp(p.x, s.x - s.w / 2, s.x + s.w / 2), p.z - clamp(p.z, s.z - s.d / 2, s.z + s.d / 2));
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
+  };
+
+  // Devuelve { label, ok } para el botón contextual.
+  g.action = p => {
+    const s = g.target(p);
+    if (!s) return { label: 'Acércate a una estación', ok: false };
+    if (s.trash) return { label: p.hand.length ? 'Tirar lo que traes' : 'Basura', ok: !!p.hand.length, s };
+    if (s.team !== undefined) {
+      if (s.team !== p.team) return { label: 'Mesa de otro equipo', ok: false };
+      return { label: p.hand.length ? 'Entregar' : 'Tu mesa', ok: !!p.hand.length, s };
+    }
+    const x = s.give, h = p.hand, drinkInHand = DRINKS.includes(h[0]);
+    let why = '';
+    if (x === 'tortilla' || DRINKS.includes(x)) { if (h.length) why = 'Manos ocupadas'; }
+    else if (drinkInHand || !h.length) why = 'Primero toma tortilla';
+    else if (MEATS.includes(x)) { if (h.some(i => MEATS.includes(i))) why = 'Ya tiene carne'; }
+    else if (!h.some(i => MEATS.includes(i))) why = 'Primero la carne';
+    else if (h.includes(x)) why = 'Ya lo tiene';
+    return why ? { label: why, ok: false, s } : { label: 'Agarrar ' + ING[x], ok: true, s };
+  };
+
+  const say = (p, m) => { p.msg = m; p.msgT = 2.5; };
+
+  g.interact = p => {
+    if (g.phase !== 'playing') return null;
+    const a = g.action(p);
+    if (!a.ok) return null;
+    const s = a.s;
+    if (s.trash) { p.hand = []; return 'trash'; }
+    if (s.team === undefined) { p.hand.push(s.give); return 'grab'; }
+    const t = g.teams[p.team];
+    const key = l => [...l].sort().join('+');
+    const item = t.order.items.find(i => !i.done && key(i.parts) === key(p.hand));
+    if (!item) { say(p, 'Eso no lo pidieron. Revisa o tíralo.'); return 'bad'; }
+    item.done = true; p.hand = []; t.score += RULES.itemPoints; say(p, '¡Bien! +' + RULES.itemPoints);
+    if (t.order.items.every(i => i.done)) { t.score += RULES.orderBonus; t.served++; say(p, '¡Comanda completa! 🎉'); newOrder(p.team); }
+    return 'good';
+  };
+
+  function collide() {
+    const R = RULES.radius, list = [...g.players.values()], boxes = solids();
+    for (let it = 0; it < 4; it++) {
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+        if (d >= R * 2) continue;
+        if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
+        const push = (R * 2 - d) / 2;
+        a.x -= dx / d * push; a.z -= dz / d * push; b.x += dx / d * push; b.z += dz / d * push;
+      }
+      for (const p of list) {
+        for (const s of boxes) {
+          const x0 = s.x - s.w / 2, x1 = s.x + s.w / 2, z0 = s.z - s.d / 2, z1 = s.z + s.d / 2;
+          const dx = p.x - clamp(p.x, x0, x1), dz = p.z - clamp(p.z, z0, z1), d = Math.hypot(dx, dz);
+          if (d >= R) continue;
+          if (d > 1e-4) { p.x += dx / d * (R - d); p.z += dz / d * (R - d); continue; }
+          const out = [[p.x - x0, 'x', x0 - R], [x1 - p.x, 'x', x1 + R], [p.z - z0, 'z', z0 - R], [z1 - p.z, 'z', z1 + R]].sort((a, b) => a[0] - b[0])[0];
+          p[out[1]] = out[2];
+        }
+        p.x = clamp(p.x, -WORLD.w / 2 + R, WORLD.w / 2 - R);
+        p.z = clamp(p.z, -WORLD.d / 2 + R, WORLD.d / 2 - R);
+      }
+    }
+  }
+
+  g.tick = dt => {
+    for (const p of g.players.values()) if (p.msgT > 0 && (p.msgT -= dt) <= 0) p.msg = '';
+    if (g.phase === 'countdown') { if ((g.count -= dt) <= 0) g.phase = 'playing'; return; }
+    if (g.phase === 'playing' && (g.time -= dt) <= 0) { g.time = 0; g.phase = 'results'; }
+    if (g.phase === 'results') return;
+    for (const p of g.players.values()) {
+      if (!p.connected) p.ix = p.iz = 0;
+      const m = Math.hypot(p.ix, p.iz), k = m > 1 ? 1 / m : 1;
+      p.x += p.ix * k * RULES.speed * dt; p.z += p.iz * k * RULES.speed * dt;
+      p.moving = m > 0.05;
+      if (p.moving) p.rot = Math.atan2(p.ix, p.iz);
+    }
+    collide();
+  };
+  return g;
+}
