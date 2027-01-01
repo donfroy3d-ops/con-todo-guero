@@ -189,10 +189,23 @@ export function startHost(app, { demo = false } = {}) {
     const { clientWidth: w, clientHeight: h } = $('#stage');
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    const needW = WORLD.w + 0.2, needH = 11.8, head = $('#top').offsetHeight, free = Math.max(h - head, h / 2);
-    const u = Math.max(needW / w, needH / free); // unidades de mundo por pixel
+    const needW = WORLD.w + 0.2, needH = 10.2, head = Math.max(0, $('#top').getBoundingClientRect().bottom - $('#stage').getBoundingClientRect().top), free = Math.max(h - head, h / 2);
+    const u = Math.max(needW / w, needH / free) / zoom; // unidades de mundo por pixel
     cam.left = -w * u / 2; cam.right = w * u / 2; cam.top = 0.5 + (h - free / 2) * u; cam.bottom = cam.top - h * u; cam.updateProjectionMatrix();
   }
+  // zoom a mano para la tele; el iPad lo recuerda
+  let zoom = +localStorage.getItem('zoom') || 1;
+  const bar = document.createElement('div'); bar.id = 'zoom';
+  const full = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+  bar.innerHTML = '<button data-z="-0.1">➖</button><button data-z="0.1">➕</button>' + (full ? '<button data-full>⛶</button>' : '');
+  bar.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.z) { zoom = Math.min(1.8, Math.max(0.7, Math.round((zoom + +b.dataset.z) * 10) / 10)); localStorage.setItem('zoom', zoom); resize(); }
+    else if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else full.call(document.documentElement);
+  };
+  $('#host').append(bar);
   const watch = new ResizeObserver(resize); watch.observe($('#stage')); watch.observe($('#top'));
 
   let bots = null;
