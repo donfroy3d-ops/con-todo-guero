@@ -12,7 +12,7 @@ export function startPlayer(app, code, { preview = false } = {}) {
   if (!preview) app.innerHTML = `<div class="center"><h1>¡Con todo, güero!</h1><input id="name" maxlength="12" placeholder="Tu nombre" value="${esc(saved?.name || '')}">
     <div>Toca el color de tu pareja:</div><div>${TEAMS.map((t, i) => `<button data-t="${i}" style="background:${t.color};color:#fff;margin:4px">${t.name}</button>`).join('')}</div></div>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
-    me = { name: app.querySelector('#name').value.trim() || 'Güero', team: +b.dataset.t };
+    me = { name: app.querySelector('#name').value.trim(), team: +b.dataset.t };
     localStorage.setItem('yo', JSON.stringify(me));
     ui(); connect();
   });
@@ -71,6 +71,8 @@ export function startPlayer(app, code, { preview = false } = {}) {
     btn.disabled = !s.ok;
     set('#score', s.phase === 'playing' ? `⭐ ${s.score} · ⏱️ ${s.time / 60 | 0}:${String(s.time % 60).padStart(2, '0')}` : s.phase === 'countdown' ? '⏳ ' + s.count : s.phase === 'results' ? '🏁' : '⏳');
     if (s.num) set('#num', String(s.num));
+    // el iPad manda: color y nombre tal como quedaron en la sala
+    if (s.name) { set('#who', esc(s.name)); app.querySelector('#play').style.setProperty('--c', TEAMS[s.team].color); }
     set('#hand', s.hand.length ? s.hand.map(k => `<span>${short(k)}</span>`).join('') : '✋');
     set('#msg', esc([s.msg || s.news, s.buffs].filter(Boolean).join(' · ')));
     const ticket = (parts, cls) => `<div class="ticket ${cls}">${parts.map(k => `<span>${short(k)}</span>`).join('')}</div>`;

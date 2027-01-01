@@ -157,10 +157,13 @@ export function startHost(app, { demo = false } = {}) {
   const avatars = new Map();
   let startTime = 0;
   function syncAvatars(now) {
+    for (const [id, a] of avatars) if (!g.players.has(id)) { scene.remove(a); avatars.delete(id); }
     for (const p of g.players.values()) {
       let a = avatars.get(p.id);
+      const hat = [...g.players.values()].some(q => q.team === p.team && q.num < p.num), key = [p.team, p.num, p.name, hat].join();
+      if (a && a.userData.key !== key) { scene.remove(a); a = null; }
       if (!a) {
-        a = makeWaiter(TEAMS[p.team].color, p.num, [...g.players.values()].some(q => q.team === p.team && q.num < p.num));
+        a = makeWaiter(TEAMS[p.team].color, p.num, hat); a.userData.key = key;
         const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 2.4; a.add(n);
         a.userData.name = n; a.userData.hand = null; scene.add(a);
         a.userData.skates = makeSkates(); a.userData.visual.add(a.userData.skates); avatars.set(p.id, a);

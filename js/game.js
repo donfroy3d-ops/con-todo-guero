@@ -10,10 +10,23 @@ export function createGame() {
 
   g.addPlayer = (id, name, team) => {
     let p = g.players.get(id);
-    if (p) { p.connected = true; return p; }
-    if (g.players.size >= RULES.maxPlayers) return null;
-    const n = g.players.size;
-    p = { id, num: n + 1, name: String(name || 'Güero').slice(0, 12), team: clamp(team | 0, 0, TEAMS.length - 1), x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
+    const clean = String(name || '').trim().slice(0, 12), color = clamp(team | 0, 0, TEAMS.length - 1);
+    if (p) {
+      // en la sala sí se puede cambiar de nombre o de color al volver a entrar
+      p.connected = true;
+      if (g.phase === 'lobby') { p.team = color; if (clean) p.name = clean; }
+      return p;
+    }
+    if (g.players.size >= RULES.maxPlayers) {
+      // en la sala, quien se desconectó deja su lugar
+      const ghost = g.phase === 'lobby' && [...g.players.values()].find(q => !q.connected);
+      if (!ghost) return null;
+      g.players.delete(ghost.id);
+    }
+    const used = new Set([...g.players.values()].map(q => q.num));
+    let n = 0;
+    while (used.has(n + 1)) n++;
+    p = { id, num: n + 1, name: clean || 'Güero ' + (n + 1), team: color, x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
       ix: 0, iz: 0, rot: 0, hand: [], connected: true, msg: '', msgT: 0, seen: 0 };
     g.players.set(id, p);
     if (g.phase !== 'lobby') ensureTeam(p.team);
@@ -45,14 +58,18 @@ export function createGame() {
     g.tables = ids.map((team, pos) => ({ ...tableFor(pos, ids.length), team, id: 'mesa' + team, label: 'Mesa ' + TEAMS[team].name }));
   }
 
+  // los teléfonos que ya se fueron no dejan equipos ni meeples fantasma
+  const prune = () => { for (const p of g.players.values()) if (!p.connected) g.players.delete(p.id); };
+
   g.start = (minutes, { practice = false } = {}) => {
+    prune();
     g.practice = practice; g.duration = (minutes || RULES.minutes) * 60;
     g.teams = []; g.templates = [];
     for (const p of g.players.values()) { p.hand = []; ensureTeam(p.team); }
     extras.reset(); g.drinks = { horchata: 1, jamaica: 1 };
     g.time = g.duration; g.count = 3; g.phase = 'countdown';
   };
-  g.toLobby = () => { g.practice = false; g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; extras.reset(); };
+  g.toLobby = () => { prune(); g.practice = false; g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; extras.reset(); };
 
   const solids = () => [...STATIONS, ...g.tables];
 
