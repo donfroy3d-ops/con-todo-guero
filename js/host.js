@@ -148,15 +148,18 @@ export function startHost(app, { demo = false } = {}) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#160d09');
   const cam = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
   cam.position.set(0, 15, 10); cam.lookAt(0, 0, 0);
-  scene.add(new THREE.HemisphereLight('#9db4ff', '#2b1a12', 0.55));
+  scene.add(new THREE.HemisphereLight('#aebfff', '#3a2418', 0.8));
   const sun = new THREE.DirectionalLight('#b9c8ff', 0.35); sun.position.set(6, 14, 7); sun.castShadow = true;
-  // focos sobre las mesas de trabajo y el comedor
-  [[-6.5, -1.2], [-2.4, -0.6], [2.4, -0.6], [6.8, -1], [-4, 3.6], [4, 3.6]].forEach(([x, z]) => {
-    const l = new THREE.PointLight('#ffd9a0', 11, 7, 1.5); l.position.set(x, 3.2, z); scene.add(l);
-  });
+  // cada foco apunta a un objeto: estaciones y comedor (los trompos tienen su propio fuego)
+  const spot = (x, z, intensity, angle) => {
+    const l = new THREE.SpotLight('#ffe0ad', intensity, 12, angle, 0.65, 1.1);
+    l.position.set(x, 4.2, z + 1.6); l.target.position.set(x, 0.6, z); scene.add(l, l.target);
+  };
+  STATIONS.filter(s => !s.asset.startsWith('trompo_')).forEach(s => spot(s.x, s.z, 15, 0.3));
+  [-6.6, -3.3, 0, 3.3, 6.6].forEach(x => spot(x, 3.6, 13, 0.27));
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 10, bottom: -10 }); sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
   // piso de azulejo
-  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.15 }), WORLD.w * WORLD.d);
+  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 }), WORLD.w * WORLD.d);
   const M = new THREE.Matrix4();
   for (let i = 0; i < WORLD.w * WORLD.d; i++) {
     const x = i % WORLD.w, z = i / WORLD.w | 0;

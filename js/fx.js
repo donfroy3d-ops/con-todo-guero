@@ -45,7 +45,7 @@ export function createFx(scene, stage, g, alarm, trompos) {
     const p = sprite(plate, 0.95, px, 0.55, pz);
     if (!s.asset.startsWith('trompo_')) continue;
     const glow = sprite(halo, 1.5, px, 1.65, pz, 9), light = sprite(bulb, 0.58, px, 1.65, pz, 10);
-    const fire = new THREE.PointLight('#ff8a2a', 20, 6, 1.5); fire.position.set(s.x, 1.9, s.z + 1.2); scene.add(fire);
+    const fire = new THREE.PointLight('#ff8a2a', 20, 3.8, 1.4); fire.position.set(s.x, 1.7, s.z + 0.85); scene.add(fire);
     lamps.push({ id: s.give, plate: p, glow, light, fire, level: 1, seed: s.x });
   }
   const on = new THREE.Color('#ffd23f'), off = new THREE.Color('#5c534e');
@@ -82,7 +82,7 @@ export function createFx(scene, stage, g, alarm, trompos) {
       l.plate.material.color.setScalar(o && !(o.warn > 0) ? 0.4 : 1);
       // parpadeo de fuego; apagado, el trompo se queda a oscuras
       const flame = 0.8 + 0.12 * Math.sin(now / 70 + l.seed) + 0.08 * Math.sin(now / 31 + l.seed * 3) + 0.1 * Math.random();
-      l.fire.intensity = 22 * k * flame;
+      l.fire.intensity = 13 * k * flame;
       trompos[l.id].traverse(m => {
         if (!m.isMesh) return;
         if (!m.userData.base) { m.material = m.material.clone(); m.userData.base = m.material.color.clone(); }

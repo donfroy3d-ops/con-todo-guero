@@ -9,9 +9,11 @@ export const MODELS = {
   // h = altura y w = ancho máximo en el juego: el modelo se escala solo y se apoya en el piso (más lift)
   trompo_pastor: { url: 'models/pastor.glb', h: 2.3, w: 1.6 }, trompo_bistec: { url: 'models/bistec.glb', h: 2.3, w: 1.6 }, trompo_pollo: { url: 'models/pollo.glb', h: 2.3, w: 1.6 },
   tortillas: { url: null }, verdura: { url: 'models/carrito.glb', h: 1.3, w: 2 },
-  salsa: { url: 'models/molcajete.glb', h: 0.8, w: 1.5, lift: 0.85, base: '#f4f1e8', salsaRoja: true }, pina: { url: null },
+  salsa: { url: 'models/molcajete.glb', h: 0.8, w: 1.5, lift: 0.85, base: '#f4f1e8', salsaRoja: true }, pina: { url: 'models/pina.glb', h: 0.95, w: 1.3, lift: 0.85, base: '#e8d9b5' },
   taquero: { url: 'models/taquero.glb', h: 1.5, w: 1.2 },
-  refri_horchata: { url: null }, refri_jamaica: { url: null }, basura: { url: null }, mesa: { url: null },
+  refri_horchata: { url: null }, refri_jamaica: { url: null },
+  basura: { url: 'models/basura.glb', h: 1.15, w: 1 }, mesa: { url: 'models/mesa.glb', h: 0.85, w: 1.7, mantel: true },
+  base: { url: 'models/base.glb', h: 0.6, w: 1.25 }, cucharon: { url: 'models/cucharon.glb', h: 0.5, w: 0.7 }, patines: { url: 'models/patines.glb', h: 0.32, w: 0.75 },
 };
 
 const mats = new Map();
@@ -79,10 +81,24 @@ const PH = {
   mesa: table,
 };
 
+function tableCloth(g, s, top) {
+  const color = new THREE.Color(s.color).getStyle();
+  const cloth = canvasTex(160, 112, (x, w, h) => {
+    x.fillStyle = color; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#ffffff55';
+    for (let i = 8; i < w; i += 24) x.fillRect(i, 0, 10, h);
+    for (let j = 8; j < h; j += 24) x.fillRect(0, j, w, 10);
+  });
+  const k = 1 / g.scale.x;
+  add(g, box(s.w * 0.92 * k, 0.05, s.d * 0.9), cloth, 0, top + 0.02);
+  add(g, cyl(0.28, 0.23, 0.06, 20), mat('#ffffff', 0.3), 0, top + 0.08);
+}
+
 // agua fresca: vidrio transparente y el líquido sube o baja (root.userData.liquid)
 function vitrolero(g, s, color, lid) {
-  add(g, box(s.w, 0.5, s.d), mat('#9c5b32', 0.9), 0, 0.25);
-  add(g, box(s.w + 0.08, 0.08, s.d + 0.08), mat('#f4f1e8', 0.6), 0, 0.54);
+  const stand = new THREE.Group(); g.add(stand);
+  add(stand, box(s.w, 0.58, s.d), mat('#9c5b32', 0.9), 0, 0.29); useModel(stand, 'base');
+  const ladle = new THREE.Group(); ladle.position.set(-0.5, 0.55, 0.5); ladle.rotation.y = 0.7; g.add(ladle); useModel(ladle, 'cucharon');
   const glass = new THREE.MeshStandardMaterial({ color: '#d9f2ff', transparent: true, opacity: 0.28, roughness: 0.05, depthWrite: false });
   const juice = cyl(0.44, 0.38, 1, 20); juice.translate(0, 0.5, 0);
   const liquid = add(g, juice, new THREE.MeshStandardMaterial({ color, roughness: 0.25, emissive: color, emissiveIntensity: 0.15 }), 0, 0.6);
@@ -124,6 +140,7 @@ function table(g, s) {
     for (let j = 8; j < h; j += 24) x.fillRect(0, j, w, 10);
   });
   add(g, box(s.w, 0.08, s.d), manta, 0, 0.78);
+
   add(g, box(s.w, 0.22, 0.03), manta, 0, 0.66, s.d / 2);
   [-1, 1].forEach(a => [-1, 1].forEach(b => add(g, cyl(0.07, 0.05, 0.74, 8), mat('#5a3825'), a * (s.w / 2 - 0.12), 0.37, b * (s.d / 2 - 0.12))));
   add(g, cyl(0.34, 0.28, 0.06, 20), mat('#ffffff', 0.3), 0, 0.85);
@@ -163,6 +180,7 @@ function useModel(root, key, size2) {
     m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     root.clear(); root.add(m);
     if (def.base) counter(root, size2, def.base);
+    if (def.mantel) { const top = size.y * k; root.scale.x = size2.w / (size.x * k); tableCloth(root, size2, top); }
     if (gltf.animations.length) root.userData.mixer = { gltf, m };
   }).catch(e => console.warn('No cargó', def.url, e));
 }
@@ -185,7 +203,8 @@ const BODY = new THREE.LatheGeometry([[0, 0.1], [0.34, 0.12], [0.35, 0.22], [0.2
 const APRON = new THREE.CylinderGeometry(0.235, 0.37, 0.48, 12, 1, true, -0.75, 1.5);
 export function makeWaiter(color, num) {
   const root = new THREE.Group(), v = new THREE.Group(), body = new THREE.Group();
-  const team = mat(color, 0.55), white = mat('#ffffff', 0.7);
+  // un poco de brillo propio: el meeple se reconoce aunque esté en la sombra
+  const team = new THREE.MeshStandardMaterial({ color, roughness: 0.55, emissive: color, emissiveIntensity: 0.35 }), white = mat('#ffffff', 0.7);
   add(body, BODY, team);
   add(body, APRON, white, 0, 0.42);
   add(body, sph(0.24), team, 0, 1.04);
