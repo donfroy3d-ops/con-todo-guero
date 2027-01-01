@@ -1,23 +1,31 @@
 // Lógica pura: sin three.js ni red. El iPad es la autoridad.
-import { RULES, WORLD, TEAMS, STATIONS, tableFor, ING, MEATS, EXTRAS, DRINKS, POWERS, EVENTS } from './config.js';
+import { RULES, WORLD, TEAMS, PAIR_COLORS, STATIONS, tableFor, ING, MEATS, EXTRAS, DRINKS, POWERS, EVENTS } from './config.js';
 import { createExtras } from './extras.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export function createGame() {
-  const g = { drinks: { horchata: 1, jamaica: 1 }, phase: 'lobby', time: 0, count: 0, players: new Map(), teams: [], tables: [], templates: [] };
+  const g = { mode: 'pairs', max: RULES.maxPlayers, drinks: { horchata: 1, jamaica: 1 }, phase: 'lobby', time: 0, count: 0, players: new Map(), teams: [], tables: [], templates: [] };
+
+  // en parejas nunca caben tres en un color; si está lleno, toca otro
+  const pairColor = (want, self) => {
+    const count = c => [...g.players.values()].filter(q => q !== self && q.team === c).length;
+    if (count(want) < 2) return want;
+    const free = [...Array(PAIR_COLORS).keys()].find(c => count(c) < 2);
+    return free ?? want;
+  };
 
   g.addPlayer = (id, name, team) => {
     let p = g.players.get(id);
-    const clean = String(name || '').trim().slice(0, 12), color = clamp(team | 0, 0, TEAMS.length - 1);
+    const clean = String(name || '').trim().slice(0, 12), color = clamp(team | 0, 0, PAIR_COLORS - 1);
     if (p) {
       // en la sala sí se puede cambiar de nombre o de color al volver a entrar
       p.connected = true;
-      if (g.phase === 'lobby') { p.team = color; if (clean) p.name = clean; }
+      if (g.phase === 'lobby') { if (g.mode === 'pairs') p.team = pairColor(color, p); if (clean) p.name = clean; }
       return p;
     }
-    if (g.players.size >= RULES.maxPlayers) {
+    if (g.players.size >= g.max) {
       // en la sala, quien se desconectó deja su lugar
       const ghost = g.phase === 'lobby' && [...g.players.values()].find(q => !q.connected);
       if (!ghost) return null;
@@ -26,7 +34,7 @@ export function createGame() {
     const used = new Set([...g.players.values()].map(q => q.num));
     let n = 0;
     while (used.has(n + 1)) n++;
-    p = { id, num: n + 1, name: clean || 'Güero ' + (n + 1), team: color, x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
+    p = { id, num: n + 1, name: clean || 'Güero ' + (n + 1), team: g.mode === 'solo' ? n : pairColor(color), x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
       ix: 0, iz: 0, rot: 0, hand: [], connected: true, msg: '', msgT: 0, seen: 0 };
     g.players.set(id, p);
     if (g.phase !== 'lobby') ensureTeam(p.team);

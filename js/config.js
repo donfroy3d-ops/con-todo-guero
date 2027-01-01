@@ -4,7 +4,10 @@ export const WORLD = { w: 18, d: 11 };
 export const TEAMS = [
   { name: 'Rojo', color: '#d7263d' }, { name: 'Azul', color: '#1b6ec2' }, { name: 'Verde', color: '#2a9d4b' },
   { name: 'Morado', color: '#7b3fb5' }, { name: 'Rosa', color: '#e0559b' },
+  // del sexto en adelante solo se usan en modo individual
+  { name: 'Naranja', color: '#ef7d12' }, { name: 'Amarillo', color: '#c99a00' }, { name: 'Turquesa', color: '#0e9c9c' }, { name: 'Café', color: '#8a5a3b' }, { name: 'Negro', color: '#3b4250' },
 ];
+export const PAIR_COLORS = 5;
 export const ING = {
   tortilla: '🫓 Tortilla', pastor: '🐖 Pastor', bistec: '🥩 Bistec', pollo: '🍗 Pollo',
   verdura: '🌿 Cebolla y cilantro', salsa: '🌶️ Salsa', pina: '🍍 Piña', horchata: '🥛 Horchata', jamaica: '🌺 Jamaica',
@@ -27,7 +30,9 @@ export const STATIONS = [
   st('jamaica', 'jamaica', 8.2, 0.5, 1.2, 1.2, 'refri_jamaica'),
   { id: 'basura', trash: true, x: -8.3, z: 1.4, w: 0.9, d: 0.9, asset: 'basura', label: '🗑️ Basura' },
 ];
-export const tableFor = (i, n) => ({ id: 'mesa' + i, team: i, x: (i - (n - 1) / 2) * 3.3, z: 3.6, w: 1.6, d: 1.1, asset: 'mesa', label: 'Mesa ' + TEAMS[i].name });
+// con más de 5 mesas se juntan para caber
+const gap = n => Math.min(3.3, 17.4 / n);
+export const tableFor = (i, n) => ({ id: 'mesa' + i, team: i, x: (i - (n - 1) / 2) * gap(n), z: 3.6, w: Math.min(1.6, gap(n) - 0.4), d: 1.1, asset: 'mesa', label: 'Mesa ' + TEAMS[i].name });
 
 // ---------- power-ups y eventos ----------
 export const POWERS = {

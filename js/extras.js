@@ -50,7 +50,8 @@ export function createExtras(g, solids, say) {
     g.teams.forEach((t, i) => {
       if (!t || vipDone.has(i)) return;
       const order = g.teams.slice(0, i).filter(Boolean).length;
-      const when = g.practice ? EVENTS.practice.vipAt : g.duration * (0.1 + 0.1 * order);
+      const teams = g.teams.filter(Boolean).length;
+      const when = g.practice ? EVENTS.practice.vipAt : g.duration * (0.1 + order * Math.min(0.14, 0.6 / Math.max(1, teams - 1)));
       if (elapsed < when) return;
       vipDone.add(i);
       const extras = [...EXTRAS].sort(() => Math.random() - 0.5).slice(0, 2);

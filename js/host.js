@@ -13,19 +13,21 @@ const vipHtml = v => v ? `<div class="line vip">⭐${v.parts.slice(1).map(k => `
 const short = k => ING[k].split(' ')[0];
 const orderHtml = o => o.items.map(i => `<div class="line${i.done ? ' done' : ''}">${i.parts.length > 1 ? i.parts.slice(1).map(k => `<span>${short(k)}</span>`).join('') : `<i class="jar ${i.parts[0]}"></i>`}</div>`).join('');
 
-export function startHost(app, { demo = false } = {}) {
+export function startHost(app, { demo = false, players = 10, mode = 'pairs' } = {}) {
   const g = createGame();
+  if (!demo) { g.max = players; g.mode = mode; }
   let code = sessionStorage.getItem('sala') || Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random() * 23 | 0]).join('');
   sessionStorage.setItem('sala', code);
   app.innerHTML = `<div id="host"><div id="top"></div><div id="stage"><div id="panel"><div>
     <div class="col"><div id="qr"></div><div>Escanea o entra con el código</div><div class="code">${code}</div></div>
     <div class="col" style="max-width:340px"><h1>¡Con todo, güero!</h1><div id="status">Conectando…</div><div id="roster"></div>
     <label>Duración <select id="mins">${Array.from({ length: 10 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select> min</label>
-    <button id="learn">📚 Aprender</button><button id="start" disabled>▶️ ¡Jugar!</button><div id="scores"></div></div></div></div></div></div>`;
+    <button id="back">⬅️ Inicio</button><button id="learn">📚 Aprender</button><button id="start" disabled>▶️ ¡Jugar!</button><div id="scores"></div></div></div></div></div></div>`;
   const $ = s => app.querySelector(s);
   $('#mins').value = localStorage.getItem('minutos') || RULES.minutes;
+  $('#back').onclick = () => { location.href = location.pathname; };
   $('#mins').onchange = e => localStorage.setItem('minutos', e.target.value);
-  const url = `${location.origin}${location.pathname}?sala=${code}${new URLSearchParams(location.search).has('signal') ? '&signal=' + new URLSearchParams(location.search).get('signal') : ''}`;
+  const url = `${location.origin}${location.pathname}?sala=${code}${mode === 'solo' ? '&modo=solo' : ''}${new URLSearchParams(location.search).has('signal') ? '&signal=' + new URLSearchParams(location.search).get('signal') : ''}`;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ scalable: true });
 
   // ---------- red ----------
@@ -97,7 +99,7 @@ export function startHost(app, { demo = false } = {}) {
     const ps = [...g.players.values()];
     $('#roster').innerHTML = g.phase === 'results'
       ? ranking().map((r, n) => `<span class="chip" style="--c:${TEAMS[r.i].color}">${n + 1}. ${esc(ps.filter(p => p.team === r.i).map(p => p.name).join(' + ') || TEAMS[r.i].name)} ⭐ ${r.score}</span><br>`).join('')
-      : ps.map(p => `<span class="chip" style="--c:${TEAMS[p.team].color}">${esc(p.name)}${p.connected ? '' : ' 💤'}</span>`).join('') || 'Nadie todavía';
+      : `<b>${mode === 'solo' ? '🧍' : '👫'} ${ps.length} / ${g.max}</b><br>` + (ps.map(p => `<span class="chip" style="--c:${TEAMS[p.team].color}">${esc(p.name)}${p.connected ? '' : ' 💤'}</span>`).join('') || 'Nadie todavía');
     $('#start').disabled = !ps.length;
     $('#start').textContent = g.phase === 'results' ? '🔁 Otra ronda' : '▶️ ¡Jugar!';
     renderScores($('#scores'));
@@ -106,8 +108,10 @@ export function startHost(app, { demo = false } = {}) {
   function top() {
     const t = Math.ceil(g.time);
     const clock = g.phase === 'countdown' ? Math.ceil(g.count) : g.phase === 'lobby' ? '🌮' : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`;
-    const html = `<div id="clock">⏱️ ${clock}</div><div id="tickets">` + Object.entries(g.teams).filter(e => e[1]).map(([i, tm]) =>
-      `<div class="card" style="--c:${TEAMS[i].color}"><h3>${g.practice ? '📚' : '⭐ ' + tm.score}</h3>${vipHtml(g.vips[i])}${orderHtml(tm.order)}</div>`).join('') + '</div>';
+    const many = Object.keys(g.teams).length > 5 ? ' class="many"' : '';
+    const who = i => g.mode === 'solo' ? `<small>${esc([...g.players.values()].find(p => p.team === +i)?.name || '')}</small>` : '';
+    const html = `<div id="clock">⏱️ ${clock}</div><div id="tickets"${many}>` + Object.entries(g.teams).filter(e => e[1]).map(([i, tm]) =>
+      `<div class="card" style="--c:${TEAMS[i].color}"><h3>${who(i)}${g.practice ? '📚' : '⭐ ' + tm.score}</h3>${vipHtml(g.vips[i])}${orderHtml(tm.order)}</div>`).join('') + '</div>';
     if (html !== lastHtml) $('#top').innerHTML = lastHtml = html;
   }
 

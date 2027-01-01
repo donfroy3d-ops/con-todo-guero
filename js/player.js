@@ -1,4 +1,4 @@
-import { TEAMS, ING } from './config.js';
+import { TEAMS, ING, PAIR_COLORS } from './config.js';
 import { peerOptions, peerId, esc } from './net.js';
 
 const short = k => (ING[k] || k).split(' ')[0];
@@ -9,8 +9,11 @@ export function startPlayer(app, code, { preview = false } = {}) {
   const saved = JSON.parse(localStorage.getItem('yo') || 'null');
   let me = null, peer, conn, last = 0, input = { x: 0, z: 0 };
 
+  const solo = new URLSearchParams(location.search).get('modo') === 'solo';
+  const choices = solo ? '<div class="paso">2️⃣ 👇 Toca para entrar</div><div class="colores"><button data-t="0">▶️ ¡Entrar!</button></div>'
+    : `<div class="paso">2️⃣ 👇 Toca el color de tu pareja</div><div class="colores">${TEAMS.slice(0, PAIR_COLORS).map((t, i) => `<button data-t="${i}" style="background:${t.color};color:#fff">${t.name}</button>`).join('')}</div>`;
   if (!preview) app.innerHTML = `<div class="center"><h1>¡Con todo, güero!</h1><div class="paso">1️⃣ ✏️ Escribe tu nombre</div><input id="name" maxlength="12" placeholder="Tu nombre" autocomplete="off" enterkeyhint="done" value="${esc(saved?.name || '')}">
-    <div class="paso">2️⃣ 👇 Toca el color de tu pareja</div><div class="colores">${TEAMS.map((t, i) => `<button data-t="${i}" style="background:${t.color};color:#fff">${t.name}</button>`).join('')}</div></div>`;
+    ${choices}</div>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
     me = { name: app.querySelector('#name').value.trim(), team: +b.dataset.t };
     localStorage.setItem('yo', JSON.stringify(me));
