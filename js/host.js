@@ -9,37 +9,6 @@ import { EVENTS } from './config.js';
 import { makeStation, makeWaiter, makeSkates, label } from './assets.js';
 import { peerOptions, peerId, esc } from './net.js';
 
-// azulejos, papel picado y letreros en la pared del fondo: adorno, no estorba
-function decorate(scene) {
-  const tex = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const tile = tex(128, 128, x => {
-    x.fillStyle = '#1f7f8f'; x.fillRect(0, 0, 128, 128); x.strokeStyle = '#f4ead2'; x.lineWidth = 5; x.strokeRect(0, 0, 128, 128);
-    x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(64, 64, 14, 0, 7); x.fill();
-    x.fillStyle = '#f4ead2'; [[64, 30], [98, 64], [64, 98], [30, 64]].forEach(([a, b]) => { x.beginPath(); x.arc(a, b, 10, 0, 7); x.fill(); });
-  });
-  tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set(WORLD.w, 2);
-  const back = -WORLD.d / 2 - 0.15;
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(WORLD.w, 2, 0.3), new THREE.MeshStandardMaterial({ map: tile }));
-  wall.position.set(0, 1, back); scene.add(wall);
-  const colors = ['#ff4f8b', '#ffd23f', '#2fbf71', '#3aa0ff', '#ff7a2f', '#a45ee5'];
-  for (let i = 0; i < 30; i++) {
-    const flag = tex(64, 64, x => {
-      x.fillStyle = colors[i % colors.length]; x.fillRect(0, 0, 64, 52);
-      for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(k * 16, 52); x.lineTo(k * 16 + 8, 64); x.lineTo(k * 16 + 16, 52); x.fill(); }
-      x.globalCompositeOperation = 'destination-out';
-      [[32, 24, 9], [14, 14, 4], [50, 14, 4], [14, 38, 4], [50, 38, 4]].forEach(([a, b, r]) => { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); });
-    });
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), new THREE.MeshBasicMaterial({ map: flag, transparent: true, side: THREE.DoubleSide }));
-    const x = -WORLD.w / 2 + 0.3 + i * 0.6;
-    f.position.set(x, 2.5 - Math.abs(Math.sin(i / 5 * Math.PI)) * 0.22, back + 0.2); scene.add(f);
-  }
-  [[-2.6, '🌮🌮🌮', '#d7263d'], [2.6, '🌵🌶️🌵', '#7b3fb5']].forEach(([x, text, color]) => {
-    const sign = tex(384, 128, c => { c.fillStyle = color; c.beginPath(); c.roundRect(4, 4, 376, 120, 30); c.fill(); c.lineWidth = 8; c.strokeStyle = '#ffd23f'; c.stroke(); c.font = '72px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 192, 70); });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.8), new THREE.MeshBasicMaterial({ map: sign, transparent: true }));
-    m.position.set(x, 1.2, back + 0.17); scene.add(m);
-  });
-}
-
 const vipHtml = v => v ? `<div class="line vip">⭐${v.parts.slice(1).map(k => `<span>${short(k)}</span>`).join('')}<small>${Math.ceil(v.t)}</small></div>` : '';
 const short = k => ING[k].split(' ')[0];
 const orderHtml = o => o.items.map(i => `<div class="line${i.done ? ' done' : ''}">${i.parts.length > 1 ? i.parts.slice(1).map(k => `<span>${short(k)}</span>`).join('') : `<i class="jar ${i.parts[0]}"></i>`}</div>`).join('');
@@ -51,9 +20,11 @@ export function startHost(app, { demo = false } = {}) {
   app.innerHTML = `<div id="host"><div id="top"></div><div id="stage"><div id="panel"><div>
     <div class="col"><div id="qr"></div><div>Escanea o entra con el código</div><div class="code">${code}</div></div>
     <div class="col" style="max-width:340px"><h1>¡Con todo, güero!</h1><div id="status">Conectando…</div><div id="roster"></div>
-    <label>Duración <select id="mins"><option>3</option><option selected>4</option><option>6</option></select> min</label>
+    <label>Duración <select id="mins">${Array.from({ length: 10 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select> min</label>
     <button id="learn">📚 Aprender</button><button id="start" disabled>▶️ ¡Jugar!</button><div id="scores"></div></div></div></div></div></div>`;
   const $ = s => app.querySelector(s);
+  $('#mins').value = localStorage.getItem('minutos') || RULES.minutes;
+  $('#mins').onchange = e => localStorage.setItem('minutos', e.target.value);
   const url = `${location.origin}${location.pathname}?sala=${code}${new URLSearchParams(location.search).has('signal') ? '&signal=' + new URLSearchParams(location.search).get('signal') : ''}`;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ scalable: true });
 
@@ -125,7 +96,7 @@ export function startHost(app, { demo = false } = {}) {
   function refresh() {
     const ps = [...g.players.values()];
     $('#roster').innerHTML = g.phase === 'results'
-      ? ranking().map((r, n) => `<span class="chip" style="--c:${TEAMS[r.i].color}">${n + 1}. ${TEAMS[r.i].name}: ${r.score}</span><br>`).join('')
+      ? ranking().map((r, n) => `<span class="chip" style="--c:${TEAMS[r.i].color}">${n + 1}. ${esc(ps.filter(p => p.team === r.i).map(p => p.name).join(' + ') || TEAMS[r.i].name)} ⭐ ${r.score}</span><br>`).join('')
       : ps.map(p => `<span class="chip" style="--c:${TEAMS[p.team].color}">${esc(p.name)}${p.connected ? '' : ' 💤'}</span>`).join('') || 'Nadie todavía';
     $('#start').disabled = !ps.length;
     $('#start').textContent = g.phase === 'results' ? '🔁 Otra ronda' : '▶️ ¡Jugar!';
@@ -158,17 +129,15 @@ export function startHost(app, { demo = false } = {}) {
   STATIONS.filter(s => !s.asset.startsWith('trompo_')).forEach(s => spot(s.x, s.z, 15, 0.3));
   [-6.6, -3.3, 0, 3.3, 6.6].forEach(x => spot(x, 3.6, 13, 0.27));
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 10, bottom: -10 }); sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
-  // piso de azulejo
-  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 }), WORLD.w * WORLD.d);
-  const M = new THREE.Matrix4();
-  for (let i = 0; i < WORLD.w * WORLD.d; i++) {
-    const x = i % WORLD.w, z = i / WORLD.w | 0;
+  // piso de azulejo continuo hasta las orillas de la pantalla; la cancha de juego no cambia
+  const M = new THREE.Matrix4(), PAD = 24, cols = WORLD.w + PAD * 2, rows = WORLD.d + PAD * 2;
+  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.12 }), cols * rows);
+  for (let i = 0; i < cols * rows; i++) {
+    const x = i % cols - PAD, z = (i / cols | 0) - PAD;
     tiles.setMatrixAt(i, M.makeTranslation(x - WORLD.w / 2 + 0.5, -0.05, z - WORLD.d / 2 + 0.5));
-    tiles.setColorAt(i, new THREE.Color((x + z) % 2 ? '#9fd8ff' : '#f6fbff'));
+    tiles.setColorAt(i, new THREE.Color((x + z + PAD * 2) % 2 ? '#9fd8ff' : '#f6fbff'));
   }
   tiles.receiveShadow = true; scene.add(tiles);
-  decorate(scene);
-  const banner = label('¡CON TODO, GÜERO!', '#d7263d', 0.8); banner.position.set(0, 1.0, -5.3); scene.add(banner);
   const vitroleros = [], trompos = {};
   for (const s of STATIONS) {
     const o = makeStation(s); scene.add(o);
@@ -215,15 +184,16 @@ export function startHost(app, { demo = false } = {}) {
       }
     }
   }
+  // el piso llena toda la pantalla y la cancha se acomoda debajo de las comandas
   function resize() {
     const { clientWidth: w, clientHeight: h } = $('#stage');
     if (!w || !h) return;
     renderer.setSize(w, h, false);
-    const needW = WORLD.w + 0.2, needH = 11.8, asp = w / h;
-    const hw = Math.max(needW, needH * asp) / 2;
-    cam.left = -hw; cam.right = hw; cam.top = hw / asp + 0.5; cam.bottom = -hw / asp + 0.5; cam.updateProjectionMatrix();
+    const needW = WORLD.w + 0.2, needH = 11.8, head = $('#top').offsetHeight, free = Math.max(h - head, h / 2);
+    const u = Math.max(needW / w, needH / free); // unidades de mundo por pixel
+    cam.left = -w * u / 2; cam.right = w * u / 2; cam.top = 0.5 + (h - free / 2) * u; cam.bottom = cam.top - h * u; cam.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe($('#stage'));
+  const watch = new ResizeObserver(resize); watch.observe($('#stage')); watch.observe($('#top'));
 
   let bots = null;
   // Simulación de paso fijo; setInterval para que siga aunque se pierda un cuadro.
@@ -236,7 +206,7 @@ export function startHost(app, { demo = false } = {}) {
     if (g.phase !== phase) { if (phase === 'playing' && g.phase === 'results' && !g.practice && !demo) saveRound(g); phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
     if (net >= 3) { net = 0; broadcast(); top(); }
   }, 1000 / 60);
-  renderer.setAnimationLoop(now => { if (g.phase !== 'playing') startTime = g.time; banner.visible = g.phase !== 'playing'; syncTables(); syncAvatars(now); fx.sync(now);
+  renderer.setAnimationLoop(now => { if (g.phase !== 'playing') startTime = g.time; syncTables(); syncAvatars(now); fx.sync(now);
     for (const v of vitroleros) v.liquid.scale.y += ((g.out?.id === v.id ? 0.02 : g.drinks[v.id] * 0.95) - v.liquid.scale.y) * 0.08; renderer.render(scene, cam); });
   addEventListener('beforeunload', e => { if (g.players.size && !demo) e.preventDefault(); });
   if (demo) {

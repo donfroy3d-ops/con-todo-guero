@@ -17,7 +17,7 @@ export function renderScores(el) {
     const k = t.names.join(' + '), row = total.get(k) || { names: k, color: t.color, score: 0, games: 0 };
     row.score += t.score; row.games++; row.color = t.color; total.set(k, row);
   }
-  const rows = [...total.values()].sort((a, b) => b.score - a.score).slice(0, 5);
+  const rows = [...total.values()].sort((a, b) => b.score - a.score).slice(0, 10);
   el.innerHTML = rows.length ? '<b>🏆 Tabla general</b>' + rows.map((r, n) => `<div><span class="chip" style="--c:${TEAMS[r.color].color}">${['🥇', '🥈', '🥉'][n] || n + 1} ${esc(r.names)}</span> ⭐ ${r.score} · 🎮 ${r.games}</div>`).join('') + '<button class="wipe">🗑️ Borrar tabla</button>' : '';
   el.querySelector('.wipe')?.addEventListener('click', () => { if (confirm('¿Borrar todos los marcadores guardados?')) { localStorage.removeItem(KEY); renderScores(el); } });
 }
