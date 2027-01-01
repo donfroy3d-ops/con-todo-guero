@@ -16,7 +16,8 @@ const orderHtml = o => o.items.map(i => `<div class="line${i.done ? ' done' : ''
 export function startHost(app, { demo = false, players = 10, mode = 'pairs' } = {}) {
   const g = createGame();
   if (!demo) { g.max = players; g.mode = mode; }
-  let code = sessionStorage.getItem('sala') || Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random() * 23 | 0]).join('');
+  const newCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random() * 23 | 0]).join('');
+  let code = sessionStorage.getItem('sala') || newCode(), taken = 0;
   sessionStorage.setItem('sala', code);
   app.innerHTML = `<div id="host"><div id="top"></div><div id="stage"><div id="panel"><div>
     <div class="col"><div id="qr"></div><div>Escanea o entra con el código</div><div class="code">${code}</div></div>
@@ -27,8 +28,12 @@ export function startHost(app, { demo = false, players = 10, mode = 'pairs' } = 
   $('#mins').value = localStorage.getItem('minutos') || RULES.minutes;
   $('#back').onclick = () => { location.href = location.pathname; };
   $('#mins').onchange = e => localStorage.setItem('minutos', e.target.value);
+  function showCode() {
   const url = `${location.origin}${location.pathname}?sala=${code}${mode === 'solo' ? '&modo=solo' : ''}${new URLSearchParams(location.search).has('signal') ? '&signal=' + new URLSearchParams(location.search).get('signal') : ''}`;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ scalable: true });
+  $('.code').textContent = code;
+  }
+  showCode();
 
   // ---------- red ----------
   const conns = new Map(); // playerId -> conexión
@@ -38,7 +43,12 @@ export function startHost(app, { demo = false, players = 10, mode = 'pairs' } = 
     peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.reconnect(), 1000));
     peer.on('error', e => {
       $('#status').textContent = 'Problema de conexión (' + e.type + '). Reintentando…';
-      if (peer.destroyed || e.type === 'unavailable-id') { peer.destroy(); setTimeout(listen, 3000); }
+      if (peer.destroyed || e.type === 'unavailable-id') {
+        peer.destroy();
+        // si el código sigue ocupado (otra pestaña o una sala anterior), se cambia por uno nuevo
+        if (e.type === 'unavailable-id' && ++taken >= 2) { taken = 0; code = newCode(); sessionStorage.setItem('sala', code); showCode(); }
+        setTimeout(listen, 2000);
+      }
     });
     peer.on('connection', c => {
       let id = null;
