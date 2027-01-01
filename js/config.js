@@ -35,10 +35,10 @@ export const POWERS = {
   propina: { icon: '💰', text: '¡Propina doble!', secs: 15 },
   picosa: { icon: '🌶️', text: '¡Salsa extra picosa!', secs: 10 },
   comodin: { icon: '⭐', text: '¡Comodín del taquero!', secs: 0 },
-  grasa: { icon: '🛢️', text: '¡Dejaste grasa en el piso!', secs: 12 },
 };
 export const EVENTS = {
   firstPower: 8, powerEvery: 12, maxPowers: 2, powerLife: 15,
-  first: 25, every: 22, cycle: ['out', 'vip', 'out', 'rush'],
-  outWarn: 8, outSecs: 10, vipSecs: 30, vipPoints: 300, rushSecs: 30, slipSecs: 1,
+  first: 25, every: 25, cycle: ['out', 'rush', 'out'],
+  outWarn: 8, outSecs: 10, vipSecs: 40, vipPoints: 300, rushSecs: 30,
+  practice: { minutes: 3, firstPower: 25, vipAt: 35, vipSecs: 90, outAt: 60 },
 };

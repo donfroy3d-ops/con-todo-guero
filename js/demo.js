@@ -15,7 +15,9 @@ export function createDemo(g) {
   function goal({ p, i }) {
     const order = g.teams[p.team]?.order;
     if (!order) return null;
-    const pending = order.items.filter(it => !it.done && p.hand.every(h => it.parts.includes(h)));
+    const vip = g.vips[p.team];
+    const items = vip && i % 2 ? [vip, ...order.items] : order.items;
+    const pending = items.filter(it => !it.done && p.hand.every(h => it.parts.includes(h)));
     if (!pending.length) return STATIONS.find(s => s.trash);
     const item = pending[i % pending.length];
     const next = item.parts.find(x => !p.hand.includes(x));

@@ -45,13 +45,14 @@ export function createGame() {
     g.tables = ids.map((team, pos) => ({ ...tableFor(pos, ids.length), team, id: 'mesa' + team, label: 'Mesa ' + TEAMS[team].name }));
   }
 
-  g.start = minutes => {
+  g.start = (minutes, { practice = false } = {}) => {
+    g.practice = practice; g.duration = (minutes || RULES.minutes) * 60;
     g.teams = []; g.templates = [];
     for (const p of g.players.values()) { p.hand = []; ensureTeam(p.team); }
     extras.reset(); g.drinks = { horchata: 1, jamaica: 1 };
-    g.time = (minutes || RULES.minutes) * 60; g.count = 3; g.phase = 'countdown';
+    g.time = g.duration; g.count = 3; g.phase = 'countdown';
   };
-  g.toLobby = () => { g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; extras.reset(); };
+  g.toLobby = () => { g.practice = false; g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; extras.reset(); };
 
   const solids = () => [...STATIONS, ...g.tables];
 
@@ -105,9 +106,10 @@ export function createGame() {
     const t = g.teams[p.team];
     const key = l => [...l].sort().join('+');
     const points = n => n * extras.multiplier(p);
-    if (g.vip && key(g.vip.parts) === key(p.hand)) {
+    const vip = g.vips[p.team];
+    if (vip && key(vip.parts) === key(p.hand)) {
       const won = points(EVENTS.vipPoints);
-      g.vip = null; p.hand = []; t.score += won; say(p, '⭐ ¡VIP! +' + won);
+      delete g.vips[p.team]; p.hand = []; t.score += won; say(p, '⭐ ¡VIP! +' + won);
       extras.announce(`⭐ ¡${TEAMS[p.team].name} se llevó al VIP!`, 'vip');
       return 'good';
     }
@@ -169,9 +171,8 @@ export function createGame() {
     for (const p of g.players.values()) {
       if (!p.connected) p.ix = p.iz = 0;
       const m = Math.hypot(p.ix, p.iz), k = m > 1 ? 1 / m : 1;
-      // resbalando conservas la última dirección y no puedes frenar
-      if (!(p.slip > 0)) { const v = RULES.speed * (p.fast > 0 ? POWERS.patines.boost : 1); p.vx = p.ix * k * v; p.vz = p.iz * k * v; }
-      p.x += (p.vx || 0) * dt; p.z += (p.vz || 0) * dt;
+      const v = RULES.speed * (p.fast > 0 ? POWERS.patines.boost : 1);
+      p.x += p.ix * k * v * dt; p.z += p.iz * k * v * dt;
       p.moving = m > 0.05;
       if (p.moving) p.rot = Math.atan2(p.ix, p.iz);
     }

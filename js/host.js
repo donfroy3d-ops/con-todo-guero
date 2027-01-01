@@ -3,7 +3,10 @@ import { createGame } from './game.js';
 import { RULES, WORLD, TEAMS, STATIONS, ING, POWERS } from './config.js';
 import { createFx } from './fx.js';
 import { createDemo } from './demo.js';
-import { makeStation, makeWaiter, label } from './assets.js';
+import { showTutorial } from './tutorial.js';
+import { saveRound, renderScores } from './scores.js';
+import { EVENTS } from './config.js';
+import { makeStation, makeWaiter, makeSkates, label } from './assets.js';
 import { peerOptions, peerId, esc } from './net.js';
 
 // azulejos, papel picado y letreros en la pared del fondo: adorno, no estorba
@@ -37,6 +40,7 @@ function decorate(scene) {
   });
 }
 
+const vipHtml = v => v ? `<div class="line vip">⭐${v.parts.slice(1).map(k => `<span>${short(k)}</span>`).join('')}<small>${Math.ceil(v.t)}</small></div>` : '';
 const short = k => ING[k].split(' ')[0];
 const orderHtml = o => o.items.map(i => `<div class="line${i.done ? ' done' : ''}">${i.parts.length > 1 ? i.parts.slice(1).map(k => `<span>${short(k)}</span>`).join('') : `<i class="jar ${i.parts[0]}"></i>`}</div>`).join('');
 
@@ -48,7 +52,7 @@ export function startHost(app, { demo = false } = {}) {
     <div class="col"><div id="qr"></div><div>Escanea o entra con el código</div><div class="code">${code}</div></div>
     <div class="col" style="max-width:340px"><h1>¡Con todo, güero!</h1><div id="status">Conectando…</div><div id="roster"></div>
     <label>Duración <select id="mins"><option>3</option><option selected>4</option><option>6</option></select> min</label>
-    <button id="start" disabled>¡Empezar!</button></div></div></div></div></div>`;
+    <button id="learn">📚 Aprender</button><button id="start" disabled>▶️ ¡Jugar!</button><div id="scores"></div></div></div></div></div></div>`;
   const $ = s => app.querySelector(s);
   const url = `${location.origin}${location.pathname}?sala=${code}${new URLSearchParams(location.search).has('signal') ? '&signal=' + new URLSearchParams(location.search).get('signal') : ''}`;
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); $('#qr').innerHTML = qr.createSvgTag({ scalable: true });
@@ -90,7 +94,7 @@ export function startHost(app, { demo = false } = {}) {
       c.send({ t: 's', phase: g.phase, time: Math.ceil(g.time), count: Math.ceil(g.count), name: p.name, num: p.num, team: p.team, hand: p.hand, msg: p.msg,
         label: a.label, icon: a.icon, ok: a.ok && g.phase === 'playing', score: t?.score || 0, order: t?.order || null,
         buffs: [p.fast > 0 && POWERS.patines.icon + ' ' + Math.ceil(p.fast), p.tip > 0 && POWERS.propina.icon + ' ' + Math.ceil(p.tip), p.hot > 0 && POWERS.picosa.icon + ' ' + Math.ceil(p.hot), g.rush > 0 && '🚨 x2'].filter(Boolean).join('  '),
-        news: g.phase === 'playing' ? g.news?.text || '' : '', vip: g.phase === 'playing' && g.vip ? { parts: g.vip.parts, t: Math.ceil(g.vip.t) } : null,
+        news: g.phase === 'playing' ? g.news?.text || '' : '', vip: g.phase === 'playing' && g.vips[p.team] ? { parts: g.vips[p.team].parts, t: Math.ceil(g.vips[p.team].t) } : null,
         ranking: g.phase === 'results' ? ranking() : null });
     }
   }
@@ -111,6 +115,12 @@ export function startHost(app, { demo = false } = {}) {
     if (g.phase === 'results') g.toLobby(); else g.start(+$('#mins').value);
     refresh();
   };
+  $('#learn').onclick = () => showTutorial($('#host'), () => {
+    ac ||= new AudioContext();
+    if (!g.players.size) return refresh();
+    if (g.phase === 'results') g.toLobby();
+    g.start(EVENTS.practice.minutes, { practice: true }); refresh();
+  });
   let lastHtml = '';
   function refresh() {
     const ps = [...g.players.values()];
@@ -118,14 +128,15 @@ export function startHost(app, { demo = false } = {}) {
       ? ranking().map((r, n) => `<span class="chip" style="--c:${TEAMS[r.i].color}">${n + 1}. ${TEAMS[r.i].name}: ${r.score}</span><br>`).join('')
       : ps.map(p => `<span class="chip" style="--c:${TEAMS[p.team].color}">${esc(p.name)}${p.connected ? '' : ' 💤'}</span>`).join('') || 'Nadie todavía';
     $('#start').disabled = !ps.length;
-    $('#start').textContent = g.phase === 'results' ? 'Otra ronda' : '¡Empezar!';
+    $('#start').textContent = g.phase === 'results' ? '🔁 Otra ronda' : '▶️ ¡Jugar!';
+    renderScores($('#scores'));
     $('#panel').style.display = g.phase === 'lobby' || g.phase === 'results' ? 'flex' : 'none';
   }
   function top() {
     const t = Math.ceil(g.time);
     const clock = g.phase === 'countdown' ? Math.ceil(g.count) : g.phase === 'lobby' ? '🌮' : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`;
     const html = `<div id="clock">⏱️ ${clock}</div><div id="tickets">` + Object.entries(g.teams).filter(e => e[1]).map(([i, tm]) =>
-      `<div class="card" style="--c:${TEAMS[i].color}"><h3>⭐ ${tm.score}</h3>${orderHtml(tm.order)}</div>`).join('') + '</div>';
+      `<div class="card" style="--c:${TEAMS[i].color}"><h3>${g.practice ? '📚' : '⭐ ' + tm.score}</h3>${vipHtml(g.vips[i])}${orderHtml(tm.order)}</div>`).join('') + '</div>';
     if (html !== lastHtml) $('#top').innerHTML = lastHtml = html;
   }
 
@@ -134,14 +145,18 @@ export function startHost(app, { demo = false } = {}) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   $('#stage').prepend(renderer.domElement);
-  const scene = new THREE.Scene(); scene.background = new THREE.Color('#2b1a12');
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#160d09');
   const cam = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 100);
   cam.position.set(0, 15, 10); cam.lookAt(0, 0, 0);
-  scene.add(new THREE.HemisphereLight('#fff4de', '#6b3f2a', 1.7));
-  const sun = new THREE.DirectionalLight('#ffe2b0', 1.8); sun.position.set(6, 14, 7); sun.castShadow = true;
+  scene.add(new THREE.HemisphereLight('#9db4ff', '#2b1a12', 0.55));
+  const sun = new THREE.DirectionalLight('#b9c8ff', 0.35); sun.position.set(6, 14, 7); sun.castShadow = true;
+  // focos sobre las mesas de trabajo y el comedor
+  [[-6.5, -1.2], [-2.4, -0.6], [2.4, -0.6], [6.8, -1], [-4, 3.6], [4, 3.6]].forEach(([x, z]) => {
+    const l = new THREE.PointLight('#ffd9a0', 11, 7, 1.5); l.position.set(x, 3.2, z); scene.add(l);
+  });
   Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 10, bottom: -10 }); sun.shadow.mapSize.set(1024, 1024); scene.add(sun);
   // piso de azulejo
-  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshStandardMaterial({ roughness: 0.6 }), WORLD.w * WORLD.d);
+  const tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.1, 0.98), new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.15 }), WORLD.w * WORLD.d);
   const M = new THREE.Matrix4();
   for (let i = 0; i < WORLD.w * WORLD.d; i++) {
     const x = i % WORLD.w, z = i / WORLD.w | 0;
@@ -151,12 +166,13 @@ export function startHost(app, { demo = false } = {}) {
   tiles.receiveShadow = true; scene.add(tiles);
   decorate(scene);
   const banner = label('¡CON TODO, GÜERO!', '#d7263d', 0.8); banner.position.set(0, 1.0, -5.3); scene.add(banner);
-  const vitroleros = [];
+  const vitroleros = [], trompos = {};
   for (const s of STATIONS) {
     const o = makeStation(s); scene.add(o);
+    if (s.asset.startsWith('trompo_')) trompos[s.give] = o.userData.visual;
     if (o.userData.liquid) vitroleros.push({ id: s.give, liquid: o.userData.liquid });
   }
-  const fx = createFx(scene, $('#stage'), g, () => beep('alarm'));
+  const fx = createFx(scene, $('#stage'), g, () => beep('alarm'), trompos);
   let tableKey = '', tableGroup = new THREE.Group(); scene.add(tableGroup);
   function syncTables() {
     const key = g.tables.map(t => t.team).join();
@@ -174,9 +190,12 @@ export function startHost(app, { demo = false } = {}) {
       if (!a) {
         a = makeWaiter(TEAMS[p.team].color, p.num);
         const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 2.05; a.add(n);
-        a.userData.name = n; a.userData.hand = null; scene.add(a); avatars.set(p.id, a);
+        a.userData.name = n; a.userData.hand = null; scene.add(a);
+        a.userData.skates = makeSkates(); a.userData.visual.add(a.userData.skates); avatars.set(p.id, a);
       }
       a.position.set(p.x, 0, p.z);
+      a.userData.skates.visible = p.fast > 0;
+      a.userData.visual.position.y = 0;
       // los nombres solo al arrancar, para que cada quien se ubique
       a.userData.name.visible = g.phase !== 'playing' || g.time > startTime - 6;
       const v = a.userData.visual;
@@ -211,7 +230,7 @@ export function startHost(app, { demo = false } = {}) {
     acc += Math.min((now - last) / 1000, 0.25); last = now;
     while (acc >= 1 / 30) { bots?.(1 / 30, now); g.tick(1 / 30); acc -= 1 / 30; net++; }
     for (const p of g.players.values()) if (now - p.seen > 1500) { p.ix = p.iz = 0; if (now - p.seen > 6000 && p.connected) { p.connected = false; refresh(); } }
-    if (g.phase !== phase) { phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
+    if (g.phase !== phase) { if (phase === 'playing' && g.phase === 'results' && !g.practice && !demo) saveRound(g); phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
     if (net >= 3) { net = 0; broadcast(); top(); }
   }, 1000 / 60);
   renderer.setAnimationLoop(now => { if (g.phase !== 'playing') startTime = g.time; banner.visible = g.phase !== 'playing'; syncTables(); syncAvatars(now); fx.sync(now);
@@ -221,7 +240,9 @@ export function startHost(app, { demo = false } = {}) {
     $('#qr').parentElement.style.display = 'none';
     $('#host').insertAdjacentHTML('beforeend', '<button style="position:fixed;right:12px;bottom:12px;z-index:9">Salir de la demo</button>');
     $('#host').insertAdjacentHTML('beforeend', '<a href="?telefono" target="_blank" style="position:fixed;left:12px;bottom:12px;z-index:9;font-size:34px;text-decoration:none">📱</a>');
-    $('#host').lastElementChild.previousElementSibling.onclick = () => { location.href = location.pathname; };
+    $('#host').insertAdjacentHTML('beforeend', '<button style="position:fixed;left:70px;bottom:12px;z-index:9">📚 Aprender</button>');
+    $('#host').lastElementChild.onclick = () => showTutorial($('#host'), () => {}, '✅');
+    $('#host').lastElementChild.previousElementSibling.previousElementSibling.onclick = () => { location.href = location.pathname; };
     bots = createDemo(g);
   }
   refresh(); resize();

@@ -171,6 +171,7 @@ export function makeStation(s) {
   const root = new THREE.Group(), visual = new THREE.Group();
   PH[s.asset](visual, s); useModel(visual, s.asset, s);
   root.userData.liquid = visual.userData.liquid;
+  root.userData.visual = visual;
   // taqueros estáticos junto a cada trompo
   if (s.asset.startsWith('trompo_')) {
     const t = new THREE.Group(); t.position.set(1.35, 0, 0.1); useModel(t, 'taquero'); root.add(t);
@@ -212,6 +213,18 @@ function badge(num, color) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
   s.scale.set(0.5, 0.5, 1); s.renderOrder = 11;
   return s;
+}
+
+// patines: se ven en los pies mientras dura el premio
+export function makeSkates() {
+  const root = new THREE.Group(), inner = new THREE.Group();
+  [-1, 1].forEach(a => {
+    add(inner, box(0.2, 0.14, 0.38), mat('#e02f3b', 0.4), a * 0.18, 0.15, 0.04);
+    [-0.11, 0.15].forEach(z => { add(inner, cyl(0.08, 0.08, 0.24, 10), mat('#ffd23f', 0.4), a * 0.18, 0.07, z).rotation.z = Math.PI / 2; });
+  });
+  inner.scale.setScalar(1.25); root.add(inner); useModel(inner, 'patines');
+  root.visible = false;
+  return root;
 }
 
 export function label(text, color = '#000000b0', height = 0.45) {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { POWERS, STATIONS, ING, EVENTS } from './config.js';
 import { label } from './assets.js';
 
-export function createFx(scene, stage, g, alarm) {
+export function createFx(scene, stage, g, alarm, trompos) {
   const banner = document.createElement('div');
   banner.style.cssText = 'position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:10px 20px;border-radius:99px;font-weight:900;font-size:clamp(16px,2.4vw,30px);color:#fff;white-space:nowrap;pointer-events:none;display:none';
   stage.append(banner);
@@ -45,7 +45,8 @@ export function createFx(scene, stage, g, alarm) {
     const p = sprite(plate, 0.95, px, 0.55, pz);
     if (!s.asset.startsWith('trompo_')) continue;
     const glow = sprite(halo, 1.5, px, 1.65, pz, 9), light = sprite(bulb, 0.58, px, 1.65, pz, 10);
-    lamps.push({ id: s.give, plate: p, glow, light, level: 1 });
+    const fire = new THREE.PointLight('#ff8a2a', 20, 6, 1.5); fire.position.set(s.x, 1.9, s.z + 1.2); scene.add(fire);
+    lamps.push({ id: s.give, plate: p, glow, light, fire, level: 1, seed: s.x });
   }
   const on = new THREE.Color('#ffd23f'), off = new THREE.Color('#5c534e');
 
@@ -65,10 +66,6 @@ export function createFx(scene, stage, g, alarm) {
       });
       o.userData.icon.position.y = 0.7 + Math.sin(now / 180) * 0.15;
     }
-    for (const m of g.puddles) keep('m' + m.id, () => {
-      const o = disc(0.8, '#3a2a10', 0.75); o.position.set(m.x, 0.015, m.z);
-      return o;
-    });
     for (const p of g.players.values()) {
       if (p.hot > 0) keep('h' + p.id, () => disc(1.05, '#ff3b1f', 0.4)).position.set(p.x, 0.03, p.z);
     }
@@ -83,6 +80,14 @@ export function createFx(scene, stage, g, alarm) {
       l.light.material.color.lerpColors(off, on, k);
       l.glow.material.opacity = k;
       l.plate.material.color.setScalar(o && !(o.warn > 0) ? 0.4 : 1);
+      // parpadeo de fuego; apagado, el trompo se queda a oscuras
+      const flame = 0.8 + 0.12 * Math.sin(now / 70 + l.seed) + 0.08 * Math.sin(now / 31 + l.seed * 3) + 0.1 * Math.random();
+      l.fire.intensity = 22 * k * flame;
+      trompos[l.id].traverse(m => {
+        if (!m.isMesh) return;
+        if (!m.userData.base) { m.material = m.material.clone(); m.userData.base = m.material.color.clone(); }
+        m.material.color.copy(m.userData.base).multiplyScalar(0.08 + 0.92 * l.level);
+      });
     }
 
     // en los trompos basta la luz apagada; en las demás estaciones, una equis
@@ -97,10 +102,9 @@ export function createFx(scene, stage, g, alarm) {
 
     if (g.news && g.news.id !== lastNews) { lastNews = g.news.id; alarm(); }
     const playing = g.phase === 'playing';
-    const vip = g.vip && `⭐ VIP: ${g.vip.parts.map(k => ING[k].split(' ')[0]).join(' ')} · ${Math.ceil(g.vip.t)} s`;
-    const text = playing ? g.news?.text || vip || (g.rush > 0 ? `🚨 Hora pico x2 · ${Math.ceil(g.rush)} s` : '') : '';
+    const text = playing ? g.news?.text || (g.rush > 0 ? `🚨 Hora pico x2 · ${Math.ceil(g.rush)} s` : '') : '';
     banner.style.display = text ? 'block' : 'none';
-    banner.style.background = g.vip ? '#7b3fb5' : '#d7263d';
+    banner.style.background = g.news?.kind === 'vip' ? '#7b3fb5' : '#d7263d';
     if (banner.textContent !== text) banner.textContent = text;
   }
   return { sync };
