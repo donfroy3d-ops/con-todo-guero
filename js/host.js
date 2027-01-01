@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { createGame } from './game.js';
 import { RULES, WORLD, TEAMS, STATIONS, ING, POWERS } from './config.js';
 import { createFx } from './fx.js';
+import { createDemo } from './demo.js';
 import { makeStation, makeWaiter, label } from './assets.js';
 import { peerOptions, peerId, esc } from './net.js';
 
 const short = k => ING[k].split(' ')[0];
 const orderHtml = o => o.items.map(i => `<div class="${i.done ? 'done' : ''}">${i.parts.length > 1 ? '🌮 ' + i.parts.slice(1).map(short).join(' ') : ING[i.parts[0]]}</div>`).join('');
 
-export function startHost(app) {
+export function startHost(app, { demo = false } = {}) {
   const g = createGame();
   let code = sessionStorage.getItem('sala') || Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.random() * 23 | 0]).join('');
   sessionStorage.setItem('sala', code);
@@ -48,7 +49,7 @@ export function startHost(app) {
       c.on('close', () => { if (conns.get(id) === c) { const p = g.players.get(id); if (p) p.connected = false; refresh(); } });
     });
   }
-  listen();
+  if (!demo) listen();
 
   function broadcast() {
     for (const [id, c] of conns) {
@@ -150,7 +151,8 @@ export function startHost(app) {
       }
       a.position.set(p.x, 0, p.z);
       const v = a.userData.visual;
-      v.rotation.y += Math.atan2(Math.sin(p.rot - v.rotation.y), Math.cos(p.rot - v.rotation.y)) * 0.3;
+      // el meeple es plano: siempre de frente a la cámara, solo se ladea al caminar
+      v.rotation.z = p.moving ? Math.sin(now / 80) * 0.1 : 0;
       v.position.y = p.moving ? Math.abs(Math.sin(now / 80)) * 0.08 : 0;
       const h = p.hand.map(short).join('');
       if (h !== a.userData.handKey) {
@@ -171,18 +173,25 @@ export function startHost(app) {
   }
   new ResizeObserver(resize).observe($('#stage'));
 
+  let bots = null;
   // Simulación de paso fijo; setInterval para que siga aunque se pierda un cuadro.
   let last = performance.now(), acc = 0, net = 0, phase = g.phase;
   setInterval(() => {
     const now = performance.now();
     acc += Math.min((now - last) / 1000, 0.25); last = now;
-    while (acc >= 1 / 30) { g.tick(1 / 30); acc -= 1 / 30; net++; }
+    while (acc >= 1 / 30) { bots?.(1 / 30, now); g.tick(1 / 30); acc -= 1 / 30; net++; }
     for (const p of g.players.values()) if (now - p.seen > 1500) { p.ix = p.iz = 0; if (now - p.seen > 6000 && p.connected) { p.connected = false; refresh(); } }
     if (g.phase !== phase) { phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
     if (net >= 3) { net = 0; broadcast(); top(); }
   }, 1000 / 60);
   renderer.setAnimationLoop(now => { syncTables(); syncAvatars(now); fx.sync(now); renderer.render(scene, cam); });
-  addEventListener('beforeunload', e => { if (g.players.size) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (g.players.size && !demo) e.preventDefault(); });
+  if (demo) {
+    $('#qr').parentElement.style.display = 'none';
+    $('#host').insertAdjacentHTML('beforeend', '<button style="position:fixed;right:12px;bottom:12px;z-index:9">Salir de la demo</button>');
+    $('#host').lastElementChild.onclick = () => location.reload();
+    bots = createDemo(g);
+  }
   refresh(); resize();
   window.__game = g;
 }
