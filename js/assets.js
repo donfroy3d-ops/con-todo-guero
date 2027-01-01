@@ -201,10 +201,25 @@ export function makeStation(s) {
 // meeple con volumen; el mandil, la nariz y la flecha marcan el frente (+Z)
 const BODY = new THREE.LatheGeometry([[0, 0.1], [0.34, 0.12], [0.35, 0.22], [0.26, 0.5], [0.2, 0.74], [0.1, 0.86], [0, 0.86]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
 const APRON = new THREE.CylinderGeometry(0.235, 0.37, 0.48, 12, 1, true, -0.75, 1.5);
-export function makeWaiter(color, num) {
+// contorno blanco: copia de cada pieza, un poco inflada y vista por dentro
+const OUTLINE = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.BackSide });
+OUTLINE.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize(normal) * 0.045;'); };
+function outline(g) {
+  const meshes = []; g.traverse(o => o.isMesh && meshes.push(o));
+  meshes.forEach(m => m.add(new THREE.Mesh(m.geometry, OUTLINE)));
+}
+// sombrero para distinguir a los dos de la pareja
+function sombrero(g) {
+  const straw = new THREE.MeshStandardMaterial({ color: '#6b5420', roughness: 0.9, emissive: '#f6c945', emissiveIntensity: 0.75 });
+  add(g, cyl(0.35, 0.37, 0.05, 24), straw, 0, 1.22);
+  add(g, cyl(0.12, 0.2, 0.28, 16), straw, 0, 1.38);
+  add(g, cyl(0.205, 0.215, 0.07, 16), mat('#2b1a12', 0.8), 0, 1.28);
+}
+
+export function makeWaiter(color, num, hat = false) {
   const root = new THREE.Group(), v = new THREE.Group(), body = new THREE.Group();
-  // un poco de brillo propio: el meeple se reconoce aunque esté en la sombra
-  const team = new THREE.MeshStandardMaterial({ color, roughness: 0.55, emissive: color, emissiveIntensity: 0.35 }), white = mat('#ffffff', 0.7);
+  // color casi plano: las luces cálidas no lo cambian, así se reconoce el equipo
+  const team = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.3), roughness: 0.8, emissive: color, emissiveIntensity: 0.8 }), white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.35 });
   add(body, BODY, team);
   add(body, APRON, white, 0, 0.42);
   add(body, sph(0.24), team, 0, 1.04);
@@ -213,13 +228,17 @@ export function makeWaiter(color, num) {
     add(body, new THREE.CapsuleGeometry(0.085, 0.24, 3, 8), team, a * 0.32, 0.62).rotation.z = a * 0.75;
     add(body, cyl(0.09, 0.11, 0.14, 8), team, a * 0.16, 0.07);
   });
+  if (hat) sombrero(body);
+  outline(body);
   v.add(body);
   useModel(body, 'waiter');
   const arrow = add(v, new THREE.ConeGeometry(0.17, 0.3, 3), white, 0, 0.06, 0.58);
   arrow.rotation.x = Math.PI / 2; arrow.scale.z = 0.25;
   const ring = add(root, new THREE.TorusGeometry(0.4, 0.05, 6, 24), team, 0, 0.04);
   ring.rotation.x = Math.PI / 2;
-  const n = badge(num, color); n.position.y = 1.62; root.add(n);
+  // el dibujo va 15 % más grande; los choques no cambian
+  v.scale.setScalar(1.15); ring.scale.setScalar(1.15);
+  const n = badge(num, color); n.position.y = 1.98; root.add(n);
   root.add(v); root.userData.visual = v;
   return root;
 }

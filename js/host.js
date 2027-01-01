@@ -160,8 +160,8 @@ export function startHost(app, { demo = false } = {}) {
     for (const p of g.players.values()) {
       let a = avatars.get(p.id);
       if (!a) {
-        a = makeWaiter(TEAMS[p.team].color, p.num);
-        const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 2.05; a.add(n);
+        a = makeWaiter(TEAMS[p.team].color, p.num, [...g.players.values()].some(q => q.team === p.team && q.num < p.num));
+        const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 2.4; a.add(n);
         a.userData.name = n; a.userData.hand = null; scene.add(a);
         a.userData.skates = makeSkates(); a.userData.visual.add(a.userData.skates); avatars.set(p.id, a);
       }
@@ -180,7 +180,7 @@ export function startHost(app, { demo = false } = {}) {
         a.userData.handKey = h;
         if (a.userData.hand) a.remove(a.userData.hand);
         a.userData.hand = h ? label(h, '#fff6e6e0', 0.52) : null;
-        if (h) { a.userData.hand.position.y = 2.6; a.add(a.userData.hand); }
+        if (h) { a.userData.hand.position.y = 2.85; a.add(a.userData.hand); }
       }
     }
   }
