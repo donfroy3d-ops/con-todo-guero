@@ -22,7 +22,7 @@ export function createFx(scene, stage, g, alarm) {
   hx.fillStyle = grad; hx.fillRect(0, 0, 128, 128);
   const haloMap = new THREE.CanvasTexture(halo);
   const lamps = STATIONS.filter(s => s.asset.startsWith('trompo_')).map(s => {
-    const glow = (mat, x, y, z) => { mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; const o = mat.isSpriteMaterial ? new THREE.Sprite(mat) : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); o.position.set(x, y, z); scene.add(o); return o; };
+    const glow = (mat, x, y, z) => { if (mat.isSpriteMaterial) mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; const o = mat.isSpriteMaterial ? new THREE.Sprite(mat) : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); o.position.set(x, y, z); scene.add(o); return o; };
     const air = glow(new THREE.SpriteMaterial({ map: haloMap, transparent: true }), s.x, 1.5, s.z + 0.5); air.scale.set(2.6, 2.8, 1);
     const floor = glow(new THREE.MeshBasicMaterial({ map: haloMap, transparent: true }), s.x, 0.04, s.z + 0.7); floor.rotation.x = -Math.PI / 2; floor.scale.set(3.4, 2.8, 1);
     const light = new THREE.PointLight('#ffb55c', 0, 4, 1.5); light.position.set(s.x, 2, s.z + 1.1); scene.add(light);
@@ -60,7 +60,7 @@ export function createFx(scene, stage, g, alarm) {
       l.level += (goal - l.level) * 0.08;
       // parpadea mientras se está acabando
       const k = l.level * (o?.warn > 0 ? 0.85 + 0.15 * Math.sin(now / 90) : 1);
-      l.air.material.opacity = 0.4 * k; l.floor.material.opacity = 0.55 * k; l.light.intensity = 5 * k;
+      l.air.material.opacity = 0.35 * k; l.floor.material.opacity = 0.7 * k; l.light.intensity = 2.5 * k;
     }
 
     // en los trompos basta la luz apagada; en las demás estaciones, una equis

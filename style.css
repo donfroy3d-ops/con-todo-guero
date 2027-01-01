@@ -11,7 +11,9 @@ h1{font-size:clamp(28px,5vw,48px);color:#ffb627}
 .card{flex:1;min-width:0;border-radius:12px;padding:6px 8px;background:#4a2f22;border-top:8px solid var(--c);font-size:clamp(11px,1.3vw,15px)}
 .card h3{display:flex;justify-content:space-between}
 .card .row{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.pill{background:#fff6e6;border-radius:99px;padding:2px 8px;font-size:clamp(15px,1.8vw,24px);white-space:nowrap}
+.pill{background:#fff6e6;border-radius:99px;padding:2px 10px;font-size:clamp(18px,2.3vw,32px);white-space:nowrap;display:flex;align-items:center}
+.jar{display:inline-block;width:.8em;height:1em;border:2px solid #7a8f99;border-radius:3px 3px 8px 8px;border-top:5px solid #d7263d;background:linear-gradient(#dff3ff 25%,#ecdcae 25%)}
+.jar.jamaica{border-top-color:#2a9d4b;background:linear-gradient(#dff3ff 25%,#a3123f 25%)}
 .done{opacity:.25}
 #clock{font-size:34px;font-weight:900;align-self:center;padding:0 8px}
 #stage{flex:1;position:relative;min-height:0}

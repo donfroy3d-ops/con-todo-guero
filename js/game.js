@@ -6,14 +6,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export function createGame() {
-  const g = { phase: 'lobby', time: 0, count: 0, players: new Map(), teams: [], tables: [], templates: [] };
+  const g = { drinks: { horchata: 1, jamaica: 1 }, phase: 'lobby', time: 0, count: 0, players: new Map(), teams: [], tables: [], templates: [] };
 
   g.addPlayer = (id, name, team) => {
     let p = g.players.get(id);
     if (p) { p.connected = true; return p; }
     if (g.players.size >= RULES.maxPlayers) return null;
     const n = g.players.size;
-    p = { id, name: String(name || 'Güero').slice(0, 12), team: clamp(team | 0, 0, TEAMS.length - 1), x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
+    p = { id, num: n + 1, name: String(name || 'Güero').slice(0, 12), team: clamp(team | 0, 0, TEAMS.length - 1), x: -6 + (n % 8) * 1.7, z: n < 8 ? 1.4 : 0.2,
       ix: 0, iz: 0, rot: 0, hand: [], connected: true, msg: '', msgT: 0, seen: 0 };
     g.players.set(id, p);
     if (g.phase !== 'lobby') ensureTeam(p.team);
@@ -48,7 +48,7 @@ export function createGame() {
   g.start = minutes => {
     g.teams = []; g.templates = [];
     for (const p of g.players.values()) { p.hand = []; ensureTeam(p.team); }
-    extras.reset();
+    extras.reset(); g.drinks = { horchata: 1, jamaica: 1 };
     g.time = (minutes || RULES.minutes) * 60; g.count = 3; g.phase = 'countdown';
   };
   g.toLobby = () => { g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; extras.reset(); };
@@ -92,7 +92,12 @@ export function createGame() {
     if (!a.ok) return null;
     const s = a.s;
     if (s.trash) { p.hand = []; return 'trash'; }
-    if (s.team === undefined) { p.hand.push(s.give); return 'grab'; }
+    if (s.team === undefined) {
+      p.hand.push(s.give);
+      // solo visual: el vitrolero baja con cada vaso
+      if (DRINKS.includes(s.give)) g.drinks[s.give] = Math.max(0.15, g.drinks[s.give] - 0.18);
+      return 'grab';
+    }
     const t = g.teams[p.team];
     const key = l => [...l].sort().join('+');
     const points = n => n * extras.multiplier(p);
@@ -152,6 +157,7 @@ export function createGame() {
   }
 
   g.tick = dt => {
+    for (const k in g.drinks) g.drinks[k] = Math.min(1, g.drinks[k] + 0.04 * dt);
     for (const p of g.players.values()) if (p.msgT > 0 && (p.msgT -= dt) <= 0) p.msg = '';
     if (g.phase === 'countdown') { if ((g.count -= dt) <= 0) g.phase = 'playing'; return; }
     if (g.phase === 'playing' && (g.time -= dt) <= 0) { g.time = 0; g.phase = 'results'; }

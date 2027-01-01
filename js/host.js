@@ -7,7 +7,7 @@ import { makeStation, makeWaiter, label } from './assets.js';
 import { peerOptions, peerId, esc } from './net.js';
 
 const short = k => ING[k].split(' ')[0];
-const orderHtml = o => '<div class="row">' + o.items.map(i => `<span class="pill${i.done ? ' done' : ''}">${i.parts.length > 1 ? '🌮 ' + i.parts.slice(1).map(short).join('') : short(i.parts[0])}</span>`).join('') + '</div>';
+const orderHtml = o => '<div class="row">' + o.items.map(i => `<span class="pill${i.done ? ' done' : ''}">${i.parts.length > 1 ? i.parts.slice(1).map(short).join(' ') : `<i class="jar ${i.parts[0]}"></i>`}</span>`).join('') + '</div>';
 
 export function startHost(app, { demo = false } = {}) {
   const g = createGame();
@@ -56,7 +56,7 @@ export function startHost(app, { demo = false } = {}) {
       const p = g.players.get(id);
       if (!p || !c.open) continue;
       const a = g.action(p), t = g.teams[p.team];
-      c.send({ t: 's', phase: g.phase, time: Math.ceil(g.time), count: Math.ceil(g.count), name: p.name, team: p.team, hand: p.hand, msg: p.msg,
+      c.send({ t: 's', phase: g.phase, time: Math.ceil(g.time), count: Math.ceil(g.count), name: p.name, num: p.num, team: p.team, hand: p.hand, msg: p.msg,
         label: a.label, ok: a.ok && g.phase === 'playing', score: t?.score || 0, order: t?.order || null,
         buffs: [p.fast > 0 && POWERS.patines.icon + ' ' + Math.ceil(p.fast), p.tip > 0 && POWERS.propina.icon + ' ' + Math.ceil(p.tip), p.hot > 0 && POWERS.picosa.icon + ' ' + Math.ceil(p.hot), g.rush > 0 && '🚨 x2'].filter(Boolean).join('  '),
         news: g.phase === 'playing' ? g.news?.text || '' : '', vip: g.phase === 'playing' && g.vip ? { parts: g.vip.parts, t: Math.ceil(g.vip.t) } : null,
@@ -115,14 +115,16 @@ export function startHost(app, { demo = false } = {}) {
   for (let i = 0; i < WORLD.w * WORLD.d; i++) {
     const x = i % WORLD.w, z = i / WORLD.w | 0;
     tiles.setMatrixAt(i, M.makeTranslation(x - WORLD.w / 2 + 0.5, -0.05, z - WORLD.d / 2 + 0.5));
-    tiles.setColorAt(i, new THREE.Color((x + z) % 2 ? '#c96f45' : '#e9b98a'));
+    tiles.setColorAt(i, new THREE.Color((x + z) % 2 ? '#9fd8ff' : '#f6fbff'));
   }
   tiles.receiveShadow = true; scene.add(tiles);
   const wall = new THREE.Mesh(new THREE.BoxGeometry(WORLD.w, 1.6, 0.3), new THREE.MeshStandardMaterial({ color: '#1f8a8a' }));
   wall.position.set(0, 0.8, -WORLD.d / 2 - 0.15); scene.add(wall);
   const banner = label('¡CON TODO, GÜERO!', '#d7263d', 0.8); banner.position.set(0, 1.0, -5.3); scene.add(banner);
+  const vitroleros = [];
   for (const s of STATIONS) {
     const o = makeStation(s); scene.add(o);
+    if (o.userData.liquid) vitroleros.push({ id: s.give, liquid: o.userData.liquid });
     // solo el icono, al frente de la estación
     const l = label(s.label.split(' ')[0], '#2b1a12c0', 0.42);
     l.position.set(s.x, 0.3, s.z + s.d / 2 + 0.35); scene.add(l);
@@ -138,28 +140,29 @@ export function startHost(app, { demo = false } = {}) {
     }
   }
   const avatars = new Map();
-  let count = 0, startTime = 0;
+  let startTime = 0;
   function syncAvatars(now) {
     for (const p of g.players.values()) {
       let a = avatars.get(p.id);
       if (!a) {
-        a = makeWaiter(TEAMS[p.team].color, count++);
-        const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 1.95; a.add(n);
+        a = makeWaiter(TEAMS[p.team].color, p.num);
+        const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 2.05; a.add(n);
         a.userData.name = n; a.userData.hand = null; scene.add(a); avatars.set(p.id, a);
       }
       a.position.set(p.x, 0, p.z);
       // los nombres solo al arrancar, para que cada quien se ubique
       a.userData.name.visible = g.phase !== 'playing' || g.time > startTime - 6;
       const v = a.userData.visual;
-      // el meeple es plano: siempre de frente a la cámara, solo se ladea al caminar
-      v.rotation.z = p.moving ? Math.sin(now / 80) * 0.1 : 0;
+      // gira hacia donde camina
+      v.rotation.y += Math.atan2(Math.sin(p.rot - v.rotation.y), Math.cos(p.rot - v.rotation.y)) * 0.25;
+      v.rotation.z = p.moving ? Math.sin(now / 80) * 0.08 : 0;
       v.position.y = p.moving ? Math.abs(Math.sin(now / 80)) * 0.08 : 0;
       const h = (p.hand.length > 1 ? p.hand.filter(k => k !== 'tortilla') : p.hand).map(short).join('');
       if (h !== a.userData.handKey) {
         a.userData.handKey = h;
         if (a.userData.hand) a.remove(a.userData.hand);
         a.userData.hand = h ? label(h, '#fff6e6e0', 0.34) : null;
-        if (h) { a.userData.hand.position.y = 1.75; a.add(a.userData.hand); }
+        if (h) { a.userData.hand.position.y = 2.5; a.add(a.userData.hand); }
       }
     }
   }
@@ -184,7 +187,8 @@ export function startHost(app, { demo = false } = {}) {
     if (g.phase !== phase) { phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
     if (net >= 3) { net = 0; broadcast(); top(); }
   }, 1000 / 60);
-  renderer.setAnimationLoop(now => { if (g.phase !== 'playing') startTime = g.time; banner.visible = g.phase !== 'playing'; syncTables(); syncAvatars(now); fx.sync(now); renderer.render(scene, cam); });
+  renderer.setAnimationLoop(now => { if (g.phase !== 'playing') startTime = g.time; banner.visible = g.phase !== 'playing'; syncTables(); syncAvatars(now); fx.sync(now);
+    for (const v of vitroleros) v.liquid.scale.y += ((g.out?.id === v.id ? 0.02 : g.drinks[v.id] * 0.95) - v.liquid.scale.y) * 0.08; renderer.render(scene, cam); });
   addEventListener('beforeunload', e => { if (g.players.size && !demo) e.preventDefault(); });
   if (demo) {
     $('#qr').parentElement.style.display = 'none';

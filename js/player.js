@@ -33,7 +33,7 @@ export function startPlayer(app, code) {
 
   function ui() {
     const t = TEAMS[me.team];
-    app.innerHTML = `<div id="play" style="--c:${t.color}"><div id="bar"><span>${esc(me.name)} · ${t.name}</span><span id="score">Conectando…</span></div>
+    app.innerHTML = `<div id="play" style="--c:${t.color}"><div id="bar"><span id="who">${esc(me.name)} · ${t.name}</span><span id="score">Conectando…</span></div>
       <div id="orders">Entrando a la sala ${code}…</div><div id="hand">Manos vacías</div><div id="msg"></div>
       <div id="controls"><div id="joy"><div id="knob"></div></div><button id="act" disabled>…</button></div></div>`;
     const joy = app.querySelector('#joy'), knob = app.querySelector('#knob');
@@ -68,6 +68,7 @@ export function startPlayer(app, code) {
     if (btn.textContent !== s.label) btn.textContent = s.label;
     btn.disabled = !s.ok;
     set('#score', s.phase === 'playing' ? `${s.score} pts · ${s.time / 60 | 0}:${String(s.time % 60).padStart(2, '0')}` : s.phase === 'countdown' ? '¡' + s.count + '!' : s.phase === 'results' ? 'Fin' : 'En sala');
+    if (s.num) set('#who', `#${s.num} ${esc(me.name)} · ${TEAMS[me.team].name}`);
     set('#hand', s.hand.length ? 'Traes: ' + s.hand.map(k => ING[k]).join(' + ') : 'Manos vacías');
     set('#msg', esc([s.msg || s.news, s.buffs].filter(Boolean).join(' · ')));
     if (s.phase === 'results') set('#orders', '<b>Resultados</b>' + s.ranking.map((r, i) => `<div>${i + 1}. ${TEAMS[r.i].name}: ${r.score} pts</div>`).join(''));
