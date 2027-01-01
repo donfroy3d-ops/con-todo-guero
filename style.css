@@ -48,4 +48,5 @@ h1{font-size:clamp(28px,5vw,48px);color:#ffb627}
 #act span{font-size:15px}
 #act:active:not(:disabled){transform:translateY(5px);box-shadow:0 2px 0 #0005}
 #act:disabled{background:#fff5;color:#fff;box-shadow:none}
+@media(min-aspect-ratio:6/5){#host #top{gap:4px;padding:4px}#clock{font-size:5vh}#tickets{min-height:0}#host .card h3{font-size:2.8vh;padding:2px}#host .line{font-size:3.4vh;line-height:1.3}}
 @media(orientation:landscape) and (max-height:500px){#play{display:grid;grid-template-columns:170px 1fr 170px;grid-template-rows:auto 1fr auto auto}#bar,#msg{grid-column:1/4}#orders{grid-column:2;grid-row:2}#hand{grid-column:2;grid-row:3}#controls{display:contents}#joy{grid-column:1;grid-row:2/4;align-self:center}#act{grid-column:3;grid-row:2/4;align-self:center}}
