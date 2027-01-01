@@ -67,6 +67,10 @@ export function createGame() {
   // Devuelve { label, ok } para el botón contextual.
   g.action = p => {
     const s = g.target(p);
+    const icon = !s ? '🚶' : s.trash ? '🗑️' : s.team !== undefined ? '🍽️' : ING[s.give].split(' ')[0];
+    return { icon, ...act(p, s) };
+  };
+  const act = (p, s) => {
     if (!s) return { label: 'Acércate a una estación', ok: false };
     if (s.trash) return { label: p.hand.length ? 'Tirar lo que traes' : 'Basura', ok: !!p.hand.length, s };
     if (s.team !== undefined) {

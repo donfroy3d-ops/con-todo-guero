@@ -15,19 +15,39 @@ export function createFx(scene, stage, g, alarm) {
   };
   let lastNews = 0, outId = null, outSign = null;
 
-  // luz suave de cada trompo: se atenúa cuando se está acabando y se apaga cuando no hay
-  const halo = document.createElement('canvas'); halo.width = halo.height = 128;
-  const hx = halo.getContext('2d'), grad = hx.createRadialGradient(64, 64, 4, 64, 64, 64);
-  grad.addColorStop(0, '#ffd27aff'); grad.addColorStop(1, '#ff9a2e00');
-  hx.fillStyle = grad; hx.fillRect(0, 0, 128, 128);
-  const haloMap = new THREE.CanvasTexture(halo);
-  const lamps = STATIONS.filter(s => s.asset.startsWith('trompo_')).map(s => {
-    const glow = (mat, x, y, z) => { if (mat.isSpriteMaterial) mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; const o = mat.isSpriteMaterial ? new THREE.Sprite(mat) : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); o.position.set(x, y, z); scene.add(o); return o; };
-    const air = glow(new THREE.SpriteMaterial({ map: haloMap, transparent: true }), s.x, 1.5, s.z + 0.5); air.scale.set(2.6, 2.8, 1);
-    const floor = glow(new THREE.MeshBasicMaterial({ map: haloMap, transparent: true }), s.x, 0.04, s.z + 0.7); floor.rotation.x = -Math.PI / 2; floor.scale.set(3.4, 2.8, 1);
-    const light = new THREE.PointLight('#ffb55c', 0, 4, 1.5); light.position.set(s.x, 2, s.z + 1.1); scene.add(light);
-    return { id: s.give, air, floor, light, level: 1 };
+  // placa blanca con el icono de cada estación; los trompos llevan además un foquito
+  const draw = (w, h, paint) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const sprite = (map, size, x, y, z, order = 8) => {
+    const o = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
+    o.scale.set(size, size, 1); o.position.set(x, y, z); o.renderOrder = order; scene.add(o);
+    return o;
+  };
+  const halo = draw(128, 128, x => {
+    const r = x.createRadialGradient(64, 64, 10, 64, 64, 64);
+    r.addColorStop(0, '#ffe27aff'); r.addColorStop(1, '#ffb62700');
+    x.fillStyle = r; x.fillRect(0, 0, 128, 128);
   });
+  const bulb = draw(96, 96, x => { x.fillStyle = '#fff'; x.strokeStyle = '#4a2f22'; x.lineWidth = 8; x.beginPath(); x.arc(48, 48, 30, 0, 7); x.fill(); x.stroke(); });
+  const lamps = [];
+  for (const s of STATIONS) {
+    const icon = s.label.split(' ')[0];
+    const plate = draw(160, 160, x => {
+      x.fillStyle = '#fff'; x.strokeStyle = '#4a2f22'; x.lineWidth = 7; x.beginPath(); x.arc(80, 80, 74, 0, 7); x.fill(); x.stroke();
+      x.font = '92px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(icon, 80, 88);
+    });
+    // en las orillas no cabe a un lado: va al frente
+    const edge = Math.abs(s.x) > 7;
+    const px = edge ? s.x : s.x - s.w / 2 - 0.5, pz = edge ? s.z + s.d / 2 + 0.45 : s.z + 0.35;
+    const p = sprite(plate, 0.95, px, 0.55, pz);
+    if (!s.asset.startsWith('trompo_')) continue;
+    const glow = sprite(halo, 1.5, px, 1.65, pz, 9), light = sprite(bulb, 0.58, px, 1.65, pz, 10);
+    lamps.push({ id: s.give, plate: p, glow, light, level: 1 });
+  }
+  const on = new THREE.Color('#ffd23f'), off = new THREE.Color('#5c534e');
 
   function sync(now) {
     const alive = new Set();
@@ -59,8 +79,10 @@ export function createFx(scene, stage, g, alarm) {
       const goal = o ? Math.max(0, o.warn / EVENTS.outWarn) : 1;
       l.level += (goal - l.level) * 0.08;
       // parpadea mientras se está acabando
-      const k = l.level * (o?.warn > 0 ? 0.85 + 0.15 * Math.sin(now / 90) : 1);
-      l.air.material.opacity = 0.35 * k; l.floor.material.opacity = 0.7 * k; l.light.intensity = 2.5 * k;
+      const k = l.level * (o?.warn > 0 ? 0.65 + 0.35 * Math.sin(now / 90) : 1);
+      l.light.material.color.lerpColors(off, on, k);
+      l.glow.material.opacity = k;
+      l.plate.material.color.setScalar(o && !(o.warn > 0) ? 0.4 : 1);
     }
 
     // en los trompos basta la luz apagada; en las demás estaciones, una equis
