@@ -6,6 +6,8 @@ else {
     <input id="c" maxlength="4" placeholder="CÓDIGO" style="text-transform:uppercase"><button id="j">Entrar</button></div>`;
   app.querySelector('#h').onclick = async () => (await import('./host.js')).startHost(app);
   app.querySelector('#d').onclick = async () => (await import('./host.js')).startHost(app, { demo: true });
+  // ?demo abre la demo directo
+  if (new URLSearchParams(location.search).has('demo')) app.querySelector('#d').click();
   app.querySelector('#j').onclick = () => {
     const c = app.querySelector('#c').value.trim().toUpperCase();
     if (c.length === 4) { const q = new URLSearchParams(location.search); q.set('sala', c); location.search = q; }

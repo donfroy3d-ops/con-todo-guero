@@ -189,7 +189,7 @@ export function startHost(app, { demo = false } = {}) {
   if (demo) {
     $('#qr').parentElement.style.display = 'none';
     $('#host').insertAdjacentHTML('beforeend', '<button style="position:fixed;right:12px;bottom:12px;z-index:9">Salir de la demo</button>');
-    $('#host').lastElementChild.onclick = () => location.reload();
+    $('#host').lastElementChild.onclick = () => { location.href = location.pathname; };
     bots = createDemo(g);
   }
   refresh(); resize();
