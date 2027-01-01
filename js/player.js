@@ -9,8 +9,8 @@ export function startPlayer(app, code, { preview = false } = {}) {
   const saved = JSON.parse(localStorage.getItem('yo') || 'null');
   let me = null, peer, conn, last = 0, input = { x: 0, z: 0 };
 
-  if (!preview) app.innerHTML = `<div class="center"><h1>¡Con todo, güero!</h1><input id="name" maxlength="12" placeholder="Tu nombre" value="${esc(saved?.name || '')}">
-    <div>Toca el color de tu pareja:</div><div>${TEAMS.map((t, i) => `<button data-t="${i}" style="background:${t.color};color:#fff;margin:4px">${t.name}</button>`).join('')}</div></div>`;
+  if (!preview) app.innerHTML = `<div class="center"><h1>¡Con todo, güero!</h1><div class="paso">1️⃣ ✏️ Escribe tu nombre</div><input id="name" maxlength="12" placeholder="Tu nombre" autocomplete="off" enterkeyhint="done" value="${esc(saved?.name || '')}">
+    <div class="paso">2️⃣ 👇 Toca el color de tu pareja</div><div class="colores">${TEAMS.map((t, i) => `<button data-t="${i}" style="background:${t.color};color:#fff">${t.name}</button>`).join('')}</div></div>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
     me = { name: app.querySelector('#name').value.trim(), team: +b.dataset.t };
     localStorage.setItem('yo', JSON.stringify(me));
