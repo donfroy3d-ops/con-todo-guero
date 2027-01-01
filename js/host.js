@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createGame } from './game.js';
-import { RULES, WORLD, TEAMS, STATIONS, ING } from './config.js';
+import { RULES, WORLD, TEAMS, STATIONS, ING, POWERS } from './config.js';
+import { createFx } from './fx.js';
 import { makeStation, makeWaiter, label } from './assets.js';
 import { peerOptions, peerId, esc } from './net.js';
 
@@ -56,6 +57,8 @@ export function startHost(app) {
       const a = g.action(p), t = g.teams[p.team];
       c.send({ t: 's', phase: g.phase, time: Math.ceil(g.time), count: Math.ceil(g.count), name: p.name, team: p.team, hand: p.hand, msg: p.msg,
         label: a.label, ok: a.ok && g.phase === 'playing', score: t?.score || 0, order: t?.order || null,
+        buffs: [p.fast > 0 && POWERS.patines.icon + ' ' + Math.ceil(p.fast), p.tip > 0 && POWERS.propina.icon + ' ' + Math.ceil(p.tip), p.hot > 0 && POWERS.picosa.icon + ' ' + Math.ceil(p.hot), g.rush > 0 && '🚨 x2'].filter(Boolean).join('  '),
+        news: g.phase === 'playing' ? g.news?.text || '' : '', vip: g.phase === 'playing' && g.vip ? { parts: g.vip.parts, t: Math.ceil(g.vip.t) } : null,
         ranking: g.phase === 'results' ? ranking() : null });
     }
   }
@@ -66,7 +69,7 @@ export function startHost(app) {
   function beep(kind) {
     if (!ac) return;
     const o = ac.createOscillator(), v = ac.createGain();
-    o.frequency.value = { good: 880, bad: 160, grab: 520, trash: 220, go: 660 }[kind];
+    o.frequency.value = { good: 880, bad: 160, grab: 520, trash: 220, go: 660, alarm: 990 }[kind];
     v.gain.setValueAtTime(0.15, ac.currentTime); v.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.18);
     o.connect(v).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.2);
   }
@@ -119,8 +122,12 @@ export function startHost(app) {
   const banner = label('¡CON TODO, GÜERO!', '#d7263d', 0.8); banner.position.set(0, 1.0, -5.3); scene.add(banner);
   for (const s of STATIONS) {
     const o = makeStation(s); scene.add(o);
-    const l = label(s.label); l.position.set(s.x, s.z < -3 ? 2.7 : 1.7, s.z + (s.z < -3 ? 0.6 : 0)); scene.add(l);
+    // donde hay modelo, el letrero va abajo para no taparlo
+    const l = label(s.label);
+    const abajo = s.z < -3 || ['tortillas', 'verdura', 'salsa'].includes(s.asset);
+    l.position.set(s.x, abajo ? 0.35 : 1.7, s.z + (abajo ? 1.1 : 0)); scene.add(l);
   }
+  const fx = createFx(scene, $('#stage'), g, () => beep('alarm'));
   let tableKey = '', tableGroup = new THREE.Group(); scene.add(tableGroup);
   function syncTables() {
     const key = g.tables.map(t => t.team).join();
@@ -174,7 +181,7 @@ export function startHost(app) {
     if (g.phase !== phase) { phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
     if (net >= 3) { net = 0; broadcast(); top(); }
   }, 1000 / 60);
-  renderer.setAnimationLoop(now => { syncTables(); syncAvatars(now); renderer.render(scene, cam); });
+  renderer.setAnimationLoop(now => { syncTables(); syncAvatars(now); fx.sync(now); renderer.render(scene, cam); });
   addEventListener('beforeunload', e => { if (g.players.size) e.preventDefault(); });
   refresh(); resize();
   window.__game = g;

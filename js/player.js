@@ -69,9 +69,9 @@ export function startPlayer(app, code) {
     btn.disabled = !s.ok;
     set('#score', s.phase === 'playing' ? `${s.score} pts · ${s.time / 60 | 0}:${String(s.time % 60).padStart(2, '0')}` : s.phase === 'countdown' ? '¡' + s.count + '!' : s.phase === 'results' ? 'Fin' : 'En sala');
     set('#hand', s.hand.length ? 'Traes: ' + s.hand.map(k => ING[k]).join(' + ') : 'Manos vacías');
-    set('#msg', esc(s.msg || ''));
+    set('#msg', esc([s.msg || s.news, s.buffs].filter(Boolean).join(' · ')));
     if (s.phase === 'results') set('#orders', '<b>Resultados</b>' + s.ranking.map((r, i) => `<div>${i + 1}. ${TEAMS[r.i].name}: ${r.score} pts</div>`).join(''));
-    else if (s.order) set('#orders', `<b>Comanda ${s.order.n}</b> (cada renglón se arma y entrega aparte)` + s.order.items.map(i => `<div class="${i.done ? 'done' : ''}">• ${i.parts.map(k => ING[k]).join(' + ')}</div>`).join(''));
+    else if (s.order) set('#orders', (s.vip ? `<div style="color:#ffb627"><b>⭐ VIP (${s.vip.t} s):</b> ${s.vip.parts.map(k => ING[k]).join(' + ')}</div>` : '') + `<b>Comanda ${s.order.n}</b> (cada renglón se arma y entrega aparte)` + s.order.items.map(i => `<div class="${i.done ? 'done' : ''}">• ${i.parts.map(k => ING[k]).join(' + ')}</div>`).join(''));
     else set('#orders', 'Ya estás dentro. Mira el iPad y muévete con el círculo. Esperando que empiece la ronda…');
   }
 }

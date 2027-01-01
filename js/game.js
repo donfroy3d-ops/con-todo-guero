@@ -1,5 +1,6 @@
 // Lógica pura: sin three.js ni red. El iPad es la autoridad.
-import { RULES, WORLD, TEAMS, STATIONS, tableFor, ING, MEATS, EXTRAS, DRINKS } from './config.js';
+import { RULES, WORLD, TEAMS, STATIONS, tableFor, ING, MEATS, EXTRAS, DRINKS, POWERS, EVENTS } from './config.js';
+import { createExtras } from './extras.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -47,9 +48,10 @@ export function createGame() {
   g.start = minutes => {
     g.teams = []; g.templates = [];
     for (const p of g.players.values()) { p.hand = []; ensureTeam(p.team); }
+    extras.reset();
     g.time = (minutes || RULES.minutes) * 60; g.count = 3; g.phase = 'countdown';
   };
-  g.toLobby = () => { g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; };
+  g.toLobby = () => { g.phase = 'lobby'; g.teams = []; g.tables = []; for (const p of g.players.values()) p.hand = []; extras.reset(); };
 
   const solids = () => [...STATIONS, ...g.tables];
 
@@ -72,6 +74,7 @@ export function createGame() {
       return { label: p.hand.length ? 'Entregar' : 'Tu mesa', ok: !!p.hand.length, s };
     }
     const x = s.give, h = p.hand, drinkInHand = DRINKS.includes(h[0]);
+    if (g.out?.id === x) return { label: `¡Se acabó! ${Math.ceil(g.out.t)} s`, ok: false, s };
     let why = '';
     if (x === 'tortilla' || DRINKS.includes(x)) { if (h.length) why = 'Manos ocupadas'; }
     else if (drinkInHand || !h.length) why = 'Primero toma tortilla';
@@ -92,12 +95,33 @@ export function createGame() {
     if (s.team === undefined) { p.hand.push(s.give); return 'grab'; }
     const t = g.teams[p.team];
     const key = l => [...l].sort().join('+');
+    const points = n => n * extras.multiplier(p);
+    if (g.vip && key(g.vip.parts) === key(p.hand)) {
+      const won = points(EVENTS.vipPoints);
+      g.vip = null; p.hand = []; t.score += won; say(p, '⭐ ¡VIP! +' + won);
+      extras.announce(`⭐ ¡${TEAMS[p.team].name} se llevó al VIP!`, 'vip');
+      return 'good';
+    }
     const item = t.order.items.find(i => !i.done && key(i.parts) === key(p.hand));
     if (!item) { say(p, 'Eso no lo pidieron. Revisa o tíralo.'); return 'bad'; }
-    item.done = true; p.hand = []; t.score += RULES.itemPoints; say(p, '¡Bien! +' + RULES.itemPoints);
-    if (t.order.items.every(i => i.done)) { t.score += RULES.orderBonus; t.served++; say(p, '¡Comanda completa! 🎉'); newOrder(p.team); }
+    item.done = true; p.hand = []; t.score += points(RULES.itemPoints); say(p, '¡Bien! +' + points(RULES.itemPoints));
+    closeOrder(p);
     return 'good';
   };
+
+  function closeOrder(p) {
+    const t = g.teams[p.team];
+    if (!t.order.items.every(i => i.done)) return;
+    t.score += RULES.orderBonus * extras.multiplier(p); t.served++; say(p, '¡Comanda completa! 🎉'); newOrder(p.team);
+  }
+  // completa un renglón pendiente de la comanda del jugador
+  g.wildcard = p => {
+    const t = g.teams[p.team], item = t?.order.items.find(i => !i.done);
+    if (!item) return false;
+    item.done = true; t.score += RULES.itemPoints * extras.multiplier(p); closeOrder(p);
+    return true;
+  };
+  const extras = createExtras(g, solids, say);
 
   function collide() {
     const R = RULES.radius, list = [...g.players.values()], boxes = solids();
@@ -105,10 +129,12 @@ export function createGame() {
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         const a = list[i], b = list[j];
         let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-        if (d >= R * 2) continue;
+        // con salsa picosa apartas al otro desde más lejos y tú no te mueves
+        const hotA = a.hot > 0 && !(b.hot > 0), hotB = b.hot > 0 && !(a.hot > 0), min = R * (hotA || hotB ? 2.8 : 2);
+        if (d >= min) continue;
         if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
-        const push = (R * 2 - d) / 2;
-        a.x -= dx / d * push; a.z -= dz / d * push; b.x += dx / d * push; b.z += dz / d * push;
+        const push = min - d, ka = hotA ? 0 : hotB ? 1 : 0.5;
+        a.x -= dx / d * push * ka; a.z -= dz / d * push * ka; b.x += dx / d * push * (1 - ka); b.z += dz / d * push * (1 - ka);
       }
       for (const p of list) {
         for (const s of boxes) {
@@ -133,11 +159,14 @@ export function createGame() {
     for (const p of g.players.values()) {
       if (!p.connected) p.ix = p.iz = 0;
       const m = Math.hypot(p.ix, p.iz), k = m > 1 ? 1 / m : 1;
-      p.x += p.ix * k * RULES.speed * dt; p.z += p.iz * k * RULES.speed * dt;
+      // resbalando conservas la última dirección y no puedes frenar
+      if (!(p.slip > 0)) { const v = RULES.speed * (p.fast > 0 ? POWERS.patines.boost : 1); p.vx = p.ix * k * v; p.vz = p.iz * k * v; }
+      p.x += (p.vx || 0) * dt; p.z += (p.vz || 0) * dt;
       p.moving = m > 0.05;
       if (p.moving) p.rot = Math.atan2(p.ix, p.iz);
     }
     collide();
+    if (g.phase === 'playing') extras.tick(dt);
   };
   return g;
 }

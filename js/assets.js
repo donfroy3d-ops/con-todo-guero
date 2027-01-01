@@ -6,8 +6,11 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
 export const MODELS = {
   waiter: { url: null, scale: 1, rotationY: 0 },
-  trompo_pastor: { url: null }, trompo_bistec: { url: null }, trompo_pollo: { url: null },
-  tortillas: { url: null }, verdura: { url: null }, salsa: { url: null }, pina: { url: null },
+  // h = altura y w = ancho máximo en el juego: el modelo se escala solo y se apoya en el piso (más lift)
+  trompo_pastor: { url: 'models/pastor.glb', h: 2.3, w: 1.6 }, trompo_bistec: { url: 'models/bistec.glb', h: 2.3, w: 1.6 }, trompo_pollo: { url: 'models/pollo.glb', h: 2.3, w: 1.6 },
+  tortillas: { url: 'models/tortillas.glb', h: 0.8, w: 1.5, lift: 0.85, base: '#e8d9b5' }, verdura: { url: 'models/molcajete.glb', h: 0.8, w: 1.5, lift: 0.85, base: '#f4f1e8' },
+  salsa: { url: 'models/carrito.glb', h: 1.3, w: 2 }, pina: { url: null },
+  taquero: { url: 'models/taquero.glb', h: 1.5, w: 1.2 },
   refri_horchata: { url: null }, refri_jamaica: { url: null }, basura: { url: null }, mesa: { url: null },
 };
 
@@ -27,10 +30,6 @@ function trompo(g, meat, s) {
   add(g, cyl(0.05, 0.05, 1.5), mat('#c8ccd0', 0.35, 1), 0, 1.5);
   add(g, cyl(0.55, 0.22, 1, 12), mat(meat, 0.45), 0, 1.45);
   add(g, sph(0.18), mat('#ffd23f'), 0, 2.15);
-  // taquero detrás del mostrador
-  add(g, cyl(0.25, 0.32, 0.7), mat('#f4f1e8', 0.95), 0.8, 1.15, -0.45);
-  add(g, sph(0.24), mat('#c98a5b'), 0.8, 1.72, -0.45);
-  add(g, cyl(0.2, 0.25, 0.18), mat('#ffffff', 0.95), 0.8, 1.98, -0.45);
 }
 function counter(g, s, top) {
   add(g, box(s.w, 0.75, s.d), mat('#9c5b32', 0.9), 0, 0.37);
@@ -53,34 +52,50 @@ const PH = {
 };
 
 const loader = new GLTFLoader(), cache = new Map();
-function useModel(root, key) {
+function useModel(root, key, size2) {
   const def = MODELS[key];
   if (!def?.url) return;
   if (!cache.has(def.url)) cache.set(def.url, loader.loadAsync(def.url));
   cache.get(def.url).then(gltf => {
     const m = clone(gltf.scene);
-    m.scale.setScalar(def.scale || 1); m.rotation.y = def.rotationY || 0;
+    m.rotation.y = def.rotationY || 0;
+    const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const k = def.h ? Math.min(def.h / size.y, def.w / size.x) : def.scale || 1;
+    m.scale.setScalar(k);
+    if (def.h) m.position.set(-c.x * k, -box.min.y * k + (def.lift || 0), -c.z * k);
     m.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     root.clear(); root.add(m);
+    if (def.base) counter(root, size2, def.base);
     if (gltf.animations.length) root.userData.mixer = { gltf, m };
   }).catch(e => console.warn('No cargó', def.url, e));
 }
 
 export function makeStation(s) {
   const root = new THREE.Group(), visual = new THREE.Group();
-  PH[s.asset](visual, s); useModel(visual, s.asset);
+  PH[s.asset](visual, s); useModel(visual, s.asset, s);
+  // taqueros estáticos junto a cada trompo
+  if (s.asset.startsWith('trompo_')) {
+    const t = new THREE.Group(); t.position.set(1.35, 0, 0.1); useModel(t, 'taquero'); root.add(t);
+  }
   root.add(visual); root.position.set(s.x, 0, s.z);
   return root;
 }
 
-const BODY = [[0.24, 0.34], [0.32, 0.36], [0.2, 0.3], [0.36, 0.32]];
-export function makeWaiter(color, i) {
-  const root = new THREE.Group(), v = new THREE.Group(), [a, b] = BODY[i % BODY.length];
-  add(v, cyl(a, b, 0.65), mat(color, 0.95), 0, 0.55);
-  add(v, sph(0.27), mat(['#c98a5b', '#e0ac7e', '#a96f45'][i % 3]), 0, 1.13);
-  add(v, cyl(0.42, 0.42, 0.04), mat('#e7c46a', 0.9), 0, 1.33);
-  add(v, cyl(0.16, 0.24, 0.24), mat('#e7c46a', 0.9), 0, 1.46);
-  [-0.1, 0.1].forEach(x => { add(v, sph(0.04), mat('#22160f'), x, 1.16, 0.25); add(v, box(0.14, 0.24, 0.16), mat('#33291f'), x, 0.12); });
+// silueta de meeple (perfil plano extruido), del color del equipo
+function meeple() {
+  const p = new THREE.Shape();
+  p.moveTo(-0.4, 0); p.lineTo(-0.1, 0); p.quadraticCurveTo(0, 0.22, 0.1, 0); p.lineTo(0.4, 0);
+  p.quadraticCurveTo(0.4, 0.3, 0.22, 0.52); p.quadraticCurveTo(0.5, 0.56, 0.46, 0.72); p.quadraticCurveTo(0.4, 0.86, 0.15, 0.86);
+  p.absarc(0, 1.04, 0.23, -0.86, Math.PI + 0.86, false);
+  p.quadraticCurveTo(-0.4, 0.86, -0.46, 0.72); p.quadraticCurveTo(-0.5, 0.56, -0.22, 0.52); p.quadraticCurveTo(-0.4, 0.3, -0.4, 0);
+  const geo = new THREE.ExtrudeGeometry(p, { depth: 0.26, bevelThickness: 0.05, bevelSize: 0.035, bevelSegments: 2, curveSegments: 8 });
+  geo.translate(0, 0.03, -0.13);
+  return geo;
+}
+const MEEPLE = meeple();
+export function makeWaiter(color) {
+  const root = new THREE.Group(), v = new THREE.Group();
+  add(v, MEEPLE, mat(color, 0.55));
   useModel(v, 'waiter');
   const ring = add(root, new THREE.TorusGeometry(0.4, 0.05, 6, 24), mat(color), 0, 0.04);
   ring.rotation.x = Math.PI / 2;

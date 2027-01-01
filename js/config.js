@@ -28,3 +28,17 @@ export const STATIONS = [
   { id: 'basura', trash: true, x: -8.3, z: 1.4, w: 0.9, d: 0.9, asset: 'basura', label: '🗑️ Basura' },
 ];
 export const tableFor = (i, n) => ({ id: 'mesa' + i, team: i, x: (i - (n - 1) / 2) * 3.3, z: 3.6, w: 1.6, d: 1.1, asset: 'mesa', label: 'Mesa ' + TEAMS[i].name });
+
+// ---------- power-ups y eventos ----------
+export const POWERS = {
+  patines: { icon: '🛼', text: '¡Patines!', secs: 8, boost: 1.6 },
+  propina: { icon: '💰', text: '¡Propina doble!', secs: 15 },
+  picosa: { icon: '🌶️', text: '¡Salsa extra picosa!', secs: 10 },
+  comodin: { icon: '⭐', text: '¡Comodín del taquero!', secs: 0 },
+  grasa: { icon: '🛢️', text: '¡Dejaste grasa en el piso!', secs: 12 },
+};
+export const EVENTS = {
+  firstPower: 8, powerEvery: 12, maxPowers: 2, powerLife: 15,
+  first: 25, every: 22, cycle: ['out', 'vip', 'out', 'rush'],
+  outSecs: 10, vipSecs: 30, vipPoints: 300, rushSecs: 30, slipSecs: 1,
+};
