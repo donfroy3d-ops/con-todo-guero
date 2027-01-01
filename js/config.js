@@ -40,5 +40,5 @@ export const POWERS = {
 export const EVENTS = {
   firstPower: 8, powerEvery: 12, maxPowers: 2, powerLife: 15,
   first: 25, every: 22, cycle: ['out', 'vip', 'out', 'rush'],
-  outSecs: 10, vipSecs: 30, vipPoints: 300, rushSecs: 30, slipSecs: 1,
+  outWarn: 8, outSecs: 10, vipSecs: 30, vipPoints: 300, rushSecs: 30, slipSecs: 1,
 };

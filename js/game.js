@@ -74,7 +74,7 @@ export function createGame() {
       return { label: p.hand.length ? 'Entregar' : 'Tu mesa', ok: !!p.hand.length, s };
     }
     const x = s.give, h = p.hand, drinkInHand = DRINKS.includes(h[0]);
-    if (g.out?.id === x) return { label: `¡Se acabó! ${Math.ceil(g.out.t)} s`, ok: false, s };
+    if (g.out?.id === x && !(g.out.warn > 0)) return { label: `¡Se acabó! ${Math.ceil(g.out.t)} s`, ok: false, s };
     let why = '';
     if (x === 'tortilla' || DRINKS.includes(x)) { if (h.length) why = 'Manos ocupadas'; }
     else if (drinkInHand || !h.length) why = 'Primero toma tortilla';

@@ -36,8 +36,10 @@ export function createExtras(g, solids, say) {
   function startEvent(kind) {
     if (kind === 'out') {
       const id = pick([...MEATS, ...MEATS, ...EXTRAS, ...DRINKS]);
-      g.out = { id, t: EVENTS.outSecs };
-      announce(`¡Se acabó: ${ING[id]}!`, 'bad');
+      // la carne avisa: la luz del trompo se va apagando antes de acabarse
+      const warn = MEATS.includes(id) ? EVENTS.outWarn : 0;
+      g.out = { id, warn, t: EVENTS.outSecs };
+      announce(warn ? `¡Se está acabando: ${ING[id]}!` : `¡Se acabó: ${ING[id]}!`, 'bad');
     } else if (kind === 'vip') {
       const extras = [...EXTRAS].sort(() => Math.random() - 0.5).slice(0, 2);
       g.vip = { parts: ['tortilla', pick(MEATS), ...extras], t: EVENTS.vipSecs };
@@ -51,7 +53,9 @@ export function createExtras(g, solids, say) {
   function tick(dt) {
     if (g.news && (g.news.t -= dt) <= 0) g.news = null;
     if (g.rush > 0) g.rush = Math.max(0, g.rush - dt);
-    if (g.out && (g.out.t -= dt) <= 0) g.out = null;
+    if (g.out?.warn > 0) {
+      if ((g.out.warn -= dt) <= 0) { g.out.warn = 0; announce(`¡Se acabó: ${ING[g.out.id]}!`, 'bad'); }
+    } else if (g.out && (g.out.t -= dt) <= 0) g.out = null;
     if (g.vip && (g.vip.t -= dt) <= 0) g.vip = null;
     if ((nextEvent -= dt) <= 0) { nextEvent = EVENTS.every; startEvent(EVENTS.cycle[turn++ % EVENTS.cycle.length]); }
     if ((nextPower -= dt) <= 0) {

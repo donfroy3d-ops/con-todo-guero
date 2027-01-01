@@ -7,7 +7,7 @@ import { makeStation, makeWaiter, label } from './assets.js';
 import { peerOptions, peerId, esc } from './net.js';
 
 const short = k => ING[k].split(' ')[0];
-const orderHtml = o => o.items.map(i => `<div class="${i.done ? 'done' : ''}">${i.parts.length > 1 ? '🌮 ' + i.parts.slice(1).map(short).join(' ') : ING[i.parts[0]]}</div>`).join('');
+const orderHtml = o => '<div class="row">' + o.items.map(i => `<span class="pill${i.done ? ' done' : ''}">${i.parts.length > 1 ? '🌮 ' + i.parts.slice(1).map(short).join('') : short(i.parts[0])}</span>`).join('') + '</div>';
 
 export function startHost(app, { demo = false } = {}) {
   const g = createGame();
@@ -123,10 +123,9 @@ export function startHost(app, { demo = false } = {}) {
   const banner = label('¡CON TODO, GÜERO!', '#d7263d', 0.8); banner.position.set(0, 1.0, -5.3); scene.add(banner);
   for (const s of STATIONS) {
     const o = makeStation(s); scene.add(o);
-    // donde hay modelo, el letrero va abajo para no taparlo
-    const l = label(s.label);
-    const abajo = s.z < -3 || ['tortillas', 'verdura', 'salsa'].includes(s.asset);
-    l.position.set(s.x, abajo ? 0.35 : 1.7, s.z + (abajo ? 1.1 : 0)); scene.add(l);
+    // solo el icono, al frente de la estación
+    const l = label(s.label.split(' ')[0], '#2b1a12c0', 0.42);
+    l.position.set(s.x, 0.3, s.z + s.d / 2 + 0.35); scene.add(l);
   }
   const fx = createFx(scene, $('#stage'), g, () => beep('alarm'));
   let tableKey = '', tableGroup = new THREE.Group(); scene.add(tableGroup);
@@ -136,30 +135,31 @@ export function startHost(app, { demo = false } = {}) {
     tableKey = key; tableGroup.clear();
     for (const t of g.tables) {
       tableGroup.add(makeStation({ ...t, color: TEAMS[t.team].color }));
-      const l = label(t.label, TEAMS[t.team].color); l.position.set(t.x, 1.5, t.z + 0.6); tableGroup.add(l);
     }
   }
   const avatars = new Map();
-  let count = 0;
+  let count = 0, startTime = 0;
   function syncAvatars(now) {
     for (const p of g.players.values()) {
       let a = avatars.get(p.id);
       if (!a) {
         a = makeWaiter(TEAMS[p.team].color, count++);
         const n = label(p.name, TEAMS[p.team].color, 0.36); n.position.y = 1.95; a.add(n);
-        a.userData.hand = null; scene.add(a); avatars.set(p.id, a);
+        a.userData.name = n; a.userData.hand = null; scene.add(a); avatars.set(p.id, a);
       }
       a.position.set(p.x, 0, p.z);
+      // los nombres solo al arrancar, para que cada quien se ubique
+      a.userData.name.visible = g.phase !== 'playing' || g.time > startTime - 6;
       const v = a.userData.visual;
       // el meeple es plano: siempre de frente a la cámara, solo se ladea al caminar
       v.rotation.z = p.moving ? Math.sin(now / 80) * 0.1 : 0;
       v.position.y = p.moving ? Math.abs(Math.sin(now / 80)) * 0.08 : 0;
-      const h = p.hand.map(short).join('');
+      const h = (p.hand.length > 1 ? p.hand.filter(k => k !== 'tortilla') : p.hand).map(short).join('');
       if (h !== a.userData.handKey) {
         a.userData.handKey = h;
         if (a.userData.hand) a.remove(a.userData.hand);
-        a.userData.hand = h ? label(h, '#fff6e6e0', 0.45) : null;
-        if (h) { a.userData.hand.position.y = 2.4; a.add(a.userData.hand); }
+        a.userData.hand = h ? label(h, '#fff6e6e0', 0.34) : null;
+        if (h) { a.userData.hand.position.y = 1.75; a.add(a.userData.hand); }
       }
     }
   }
@@ -184,7 +184,7 @@ export function startHost(app, { demo = false } = {}) {
     if (g.phase !== phase) { phase = g.phase; if (phase === 'playing' || phase === 'results') beep('go'); refresh(); }
     if (net >= 3) { net = 0; broadcast(); top(); }
   }, 1000 / 60);
-  renderer.setAnimationLoop(now => { syncTables(); syncAvatars(now); fx.sync(now); renderer.render(scene, cam); });
+  renderer.setAnimationLoop(now => { if (g.phase !== 'playing') startTime = g.time; banner.visible = g.phase !== 'playing'; syncTables(); syncAvatars(now); fx.sync(now); renderer.render(scene, cam); });
   addEventListener('beforeunload', e => { if (g.players.size && !demo) e.preventDefault(); });
   if (demo) {
     $('#qr').parentElement.style.display = 'none';

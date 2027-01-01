@@ -1,6 +1,6 @@
 // Lo visual de power-ups, grasa y eventos en la pantalla del iPad.
 import * as THREE from 'three';
-import { POWERS, STATIONS, TEAMS, ING } from './config.js';
+import { POWERS, STATIONS, ING, EVENTS } from './config.js';
 import { label } from './assets.js';
 
 export function createFx(scene, stage, g, alarm) {
@@ -14,6 +14,20 @@ export function createFx(scene, stage, g, alarm) {
     return m;
   };
   let lastNews = 0, outId = null, outSign = null;
+
+  // luz suave de cada trompo: se atenúa cuando se está acabando y se apaga cuando no hay
+  const halo = document.createElement('canvas'); halo.width = halo.height = 128;
+  const hx = halo.getContext('2d'), grad = hx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, '#ffd27aff'); grad.addColorStop(1, '#ff9a2e00');
+  hx.fillStyle = grad; hx.fillRect(0, 0, 128, 128);
+  const haloMap = new THREE.CanvasTexture(halo);
+  const lamps = STATIONS.filter(s => s.asset.startsWith('trompo_')).map(s => {
+    const glow = (mat, x, y, z) => { mat.blending = THREE.AdditiveBlending; mat.depthWrite = false; const o = mat.isSpriteMaterial ? new THREE.Sprite(mat) : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); o.position.set(x, y, z); scene.add(o); return o; };
+    const air = glow(new THREE.SpriteMaterial({ map: haloMap, transparent: true }), s.x, 1.5, s.z + 0.5); air.scale.set(2.6, 2.8, 1);
+    const floor = glow(new THREE.MeshBasicMaterial({ map: haloMap, transparent: true }), s.x, 0.04, s.z + 0.7); floor.rotation.x = -Math.PI / 2; floor.scale.set(3.4, 2.8, 1);
+    const light = new THREE.PointLight('#ffb55c', 0, 4, 1.5); light.position.set(s.x, 2, s.z + 1.1); scene.add(light);
+    return { id: s.give, air, floor, light, level: 1 };
+  });
 
   function sync(now) {
     const alive = new Set();
@@ -40,13 +54,23 @@ export function createFx(scene, stage, g, alarm) {
     }
     for (const [k, o] of items) if (!alive.has(k)) { scene.remove(o); items.delete(k); }
 
-    const out = g.out?.id ?? null;
+    for (const l of lamps) {
+      const o = g.out?.id === l.id ? g.out : null;
+      const goal = o ? Math.max(0, o.warn / EVENTS.outWarn) : 1;
+      l.level += (goal - l.level) * 0.08;
+      // parpadea mientras se está acabando
+      const k = l.level * (o?.warn > 0 ? 0.85 + 0.15 * Math.sin(now / 90) : 1);
+      l.air.material.opacity = 0.4 * k; l.floor.material.opacity = 0.55 * k; l.light.intensity = 5 * k;
+    }
+
+    // en los trompos basta la luz apagada; en las demás estaciones, una equis
+    const out = g.out && !(g.out.warn > 0) ? g.out.id : null;
     if (out !== outId) {
       outId = out;
       if (outSign) scene.remove(outSign);
       outSign = null;
-      const s = out && STATIONS.find(s => s.give === out);
-      if (s) { outSign = label('❌ ¡Se acabó!', '#d7263d', 0.7); outSign.position.set(s.x, 1.2, s.z + 0.8); scene.add(outSign); }
+      const s = out && STATIONS.find(s => s.give === out && !s.asset.startsWith('trompo_'));
+      if (s) { outSign = label('❌', '#d7263d', 0.7); outSign.position.set(s.x, 1.4, s.z); scene.add(outSign); }
     }
 
     if (g.news && g.news.id !== lastNews) { lastNews = g.news.id; alarm(); }
